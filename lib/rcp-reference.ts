@@ -144,7 +144,8 @@ export function validerFait(input: Record<string, unknown>): FaitSaisie {
     portee: oneOf(input.portee, ['substance', 'produit'] as const, 'Portée') ?? 'substance',
     cible_type: cible_type ? (cible_type === 'classe' ? 'classe' : 'dci') : null,
     cible: cible_type === 'dci' ? cleDci(cible) : cible,
-    contexte: optText(input.contexte, 1000, 'Note'),
+    // « citation » : nom du champ dans le JSON de l'IA (phrase d'origine, admin seulement)
+    contexte: optText(typeof input.contexte === 'string' ? input.contexte : typeof input.citation === 'string' ? input.citation.slice(0, 1000) : input.contexte, 1000, 'Note'),
   }
 }
 
@@ -152,4 +153,122 @@ export function validerFait(input: Record<string, unknown>): FaitSaisie {
 export function cleFaitManuel(f: Pick<FaitSaisie, 'type' | 'section' | 'libelle' | 'population'>): string {
   const norm = f.libelle.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
   return `manuel|${f.type}|${f.section}|${f.population ?? ''}|${norm}`
+}
+
+// ─── Import du JSON produit par une IA externe ───────────────────────────────
+
+export const IMPORT_MAX_FAITS = 300
+
+export type ImportErreur = { index: number; libelle: string | null; message: string }
+export type ImportAnalyse = { faits: FaitSaisie[]; erreurs: ImportErreur[] }
+
+/**
+ * Lit la réponse d'une IA : JSON seul, ou entouré de texte ou de ```json … ```.
+ * Accepte { "faits": [...] } ou directement un tableau. Chaque fait est contrôlé
+ * comme une saisie à la main ; les faits invalides sont listés, pas importés.
+ */
+export function analyserImportIa(texte: string): ImportAnalyse {
+  const brut = (texte ?? '').replace(/^\uFEFF/, '').trim()
+  if (!brut) throw new RcpSaisieError('Collez la réponse JSON de l\'IA.')
+  const bloc = brut.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? brut
+  const debut = bloc.search(/[[{]/)
+  const fin = Math.max(bloc.lastIndexOf('}'), bloc.lastIndexOf(']'))
+  if (debut < 0 || fin < debut) throw new RcpSaisieError('Aucun JSON trouvé dans la réponse.')
+  let data: unknown
+  try {
+    data = JSON.parse(bloc.slice(debut, fin + 1))
+  } catch (e: any) {
+    throw new RcpSaisieError(`JSON illisible : ${e?.message ?? e}`)
+  }
+  const liste = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray((data as any).faits) ? (data as any).faits : null
+  if (!liste) throw new RcpSaisieError('Le JSON doit contenir un tableau « faits ».')
+  if (liste.length > IMPORT_MAX_FAITS) throw new RcpSaisieError(`Trop de faits (${liste.length}) : ${IMPORT_MAX_FAITS} au plus par import.`)
+
+  const faits: FaitSaisie[] = []
+  const erreurs: ImportErreur[] = []
+  const vues = new Set<string>()
+  liste.forEach((item: unknown, index: number) => {
+    const libelle = item && typeof item === 'object' && typeof (item as any).libelle === 'string' ? (item as any).libelle : null
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      erreurs.push({ index, libelle, message: 'Élément qui n\'est pas un objet.' })
+      return
+    }
+    try {
+      const f = validerFait(item as Record<string, unknown>)
+      const cle = cleFaitManuel(f)
+      if (vues.has(cle)) erreurs.push({ index, libelle, message: 'Doublon dans le JSON.' })
+      else { vues.add(cle); faits.push(f) }
+    } catch (e) {
+      if (!(e instanceof RcpSaisieError)) throw e
+      erreurs.push({ index, libelle, message: e.message })
+    }
+  })
+  return { faits, erreurs }
+}
+
+export type PromptDoc = { nom_commercial: string; laboratoire?: string | null; version_texte?: string | null; dcis?: string[] }
+
+/**
+ * Prompt à donner à une IA externe avec le PDF du RCP. La réponse attendue est un
+ * JSON { "faits": [...] } que l'admin importe en brouillon.
+ */
+export function promptIa(doc: PromptDoc): string {
+  const ident = [
+    doc.nom_commercial,
+    doc.laboratoire ? `laboratoire ${doc.laboratoire}` : null,
+    doc.version_texte ? `version ${doc.version_texte}` : null,
+    doc.dcis?.length ? `substance(s) : ${doc.dcis.join(', ')}` : null,
+  ].filter(Boolean).join(' · ')
+  return `Tu es pharmacien et tu prépares une synthèse courte d'un RCP (Résumé des Caractéristiques du Produit).
+Le PDF joint est le RCP de : ${ident}.
+
+Extrais des FAITS COURTS, chacun avec sa rubrique et sa page, et réponds UNIQUEMENT par un JSON valide, sans texte autour, au format :
+
+{
+  "faits": [
+    {
+      "type": "dose",
+      "section": "4.2",
+      "page": 2,
+      "libelle": "500 ou 850 mg × 2–3/j",
+      "population": "adulte",
+      "portee": "substance",
+      "citation": "phrase exacte du RCP d'où vient le fait"
+    }
+  ]
+}
+
+CHAMPS (tous les faits) :
+- "type" : dose | rein | contre_indication | grossesse | conduite | interaction | effet | conseil
+- "section" : rubrique du RCP (4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 6.1, 6.4…)
+- "page" : numéro de page DANS LE FICHIER PDF (1 = première page du fichier), pas le numéro imprimé
+- "libelle" : 140 caractères au plus, reformulé et télégraphique ; ne recopie pas la phrase du RCP
+- "portee" : "substance" (vaut pour tous les produits de la substance) ou "produit" (propre à ce produit : excipients, conservation, sachet, sécabilité, dosage précis)
+- "citation" : la phrase exacte du RCP qui justifie le fait (sert à la relecture, jamais publiée)
+
+CHAMPS SELON LE TYPE :
+- dose (4.2) : "population" = adulte | enfant | personne_agee | non_precisee.
+  Un fait par information chiffrée : « 1,5 mg/kg par prise, 3 prises/j », « max 3 g/j », « dès 6 ans ».
+- rein (4.2, 4.4) : un fait par seuil, libellé « DFG 30–44 : max 1 000 mg/j » ou « ClCr < 30 : contre-indiqué » ;
+  "feu" = vert (pas d'adaptation) | orange (dose à adapter, prudence) | rouge (contre-indiqué).
+- contre_indication (4.3) : une contre-indication par fait, en quelques mots (« Insuffisance hépatique sévère »).
+- grossesse (4.6) : deux faits au plus, un pour la grossesse, un pour l'allaitement.
+  Le libellé COMMENCE par « Grossesse » ou « Allaitement », précision éventuelle après deux-points (« Grossesse : relais insuline »).
+  "gravite" = contre_indiquee | deconseillee | precaution | a_prendre_en_compte | non_precisee ;
+  "feu" = vert (possible) | orange (déconseillé, prudence) | rouge (contre-indiqué).
+- conduite (4.7) : un fait ; libellé court (« Pas d'effet », « Somnolence : prudence ») ;
+  "feu" = vert (pas d'effet ou négligeable) | orange (prudence) | rouge (conduite déconseillée).
+- interaction (4.5) : une substance ou une classe par fait (« Méthotrexate », « AINS ») ;
+  "gravite" = contre_indiquee | deconseillee | precaution | a_prendre_en_compte | non_precisee ;
+  facultatif : "cible_type" = dci | classe et "cible" = nom de la substance en DCI ou code ATC de la classe.
+- effet (4.8) : "frequence" = tres_frequent | frequent | peu_frequent | rare | tres_rare | indeterminee.
+  Garde les effets très fréquents et fréquents, et les effets rares mais graves ; regroupe par appareil (« Troubles digestifs (nausées, diarrhée) »).
+- conseil : 3 à 6 conseils pratiques à dire au patient au comptoir, tirés du RCP
+  (moment de prise, mode d'administration, conservation, signes qui doivent faire consulter).
+
+RÈGLES :
+- N'invente rien : si une information est absente du RCP, n'écris pas de fait.
+- Pas de doublon ; pas de phrase longue ; garde les unités du RCP (mg, mg/kg, UI…).
+- Les feux et gravités reflètent ce que dit le RCP, pas un avis personnel.
+- Réponds par le JSON seul.`
 }

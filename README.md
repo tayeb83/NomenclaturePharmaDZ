@@ -961,6 +961,11 @@ les interactions et les effets par fréquence. Les conseils au comptoir s'envoie
 psql "$DATABASE_URL" -f sql/43_rcp_reference.sql
 ```
 
+**Import par une IA externe** : dans la fiche d'un RCP de l'admin (ANPP ou de référence), **🤖 Préparer les faits avec une IA**.
+L'admin fournit un prompt déjà rempli (produit, laboratoire, version, DCI). On le donne à l'IA avec le PDF, on colle sa
+réponse JSON, l'admin contrôle chaque fait et en montre un aperçu, puis les importe **en brouillon**. Les doublons sont
+ignorés et la relecture reste obligatoire. Le modèle du prompt et un exemple de JSON sont dans `docs/rcp-import-ia.md`.
+
 ## Navigation par classe thérapeutique (ATC)
 
 Pages `/classes-therapeutiques` (les 14 groupes anatomiques) et `/classes-therapeutiques/[code]` (drill-down niveau 1 → 5, avec fil d'Ariane, sous-classes et DCI de la nomenclature mappées). Les codes ATC des fiches médicaments sont cliquables vers ces pages.

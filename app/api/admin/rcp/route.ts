@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { checkAdminAuth } from '@/lib/admin-auth'
 import { RCP_TAG } from '@/lib/rcp'
 import {
-  AdminError, addFait, createReference, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
+  AdminError, addFait, createReference, importFaitsIa, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
   searchDcis, setDocumentFlags, setLaboratoireFlags, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
 
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions (corps JSON { action, … }) : reglage, fait, publier_brouillons,
- * document, laboratoire, actualiser, creer_reference, ajouter_fait. Chaque écriture vide le cache des fiches.
+ * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia. Chaque écriture vide le cache des fiches.
  */
 export async function POST(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
@@ -63,6 +63,11 @@ export async function POST(request: NextRequest) {
       case 'creer_reference':
         if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
         result = { rcp: await createReference(body) }
+        break
+      case 'importer_ia':
+        if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
+        if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
+        result = await importFaitsIa(body.rcp, body.json)
         break
       case 'ajouter_fait':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')

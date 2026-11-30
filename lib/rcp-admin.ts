@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { getPool, query, queryOne } from './db.ts'
 import type { FaitType } from './rcp-core.ts'
-import { RcpSaisieError, cleFaitManuel, validerFait, validerReference } from './rcp-reference.ts'
+import { RcpSaisieError, analyserImportIa, cleFaitManuel, validerFait, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
 
 export type AdminReglages = { liens: boolean; faits: boolean }
 
@@ -265,19 +265,50 @@ export async function createReference(input: Record<string, unknown>): Promise<s
   }
 }
 
+const INSERT_FAIT_SQL = `
+  INSERT INTO rcp_faits (rcp_id, type, section, page, libelle, gravite, cible_type, cible, population, feu, frequence, portee, contexte, cle)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+  ON CONFLICT (rcp_id, cle) DO NOTHING RETURNING id`
+const faitParams = (rcpId: string, f: FaitSaisie) =>
+  [rcpId, f.type, f.section, f.page, f.libelle, f.gravite, f.cible_type, f.cible, f.population, f.feu, f.frequence, f.portee, f.contexte, cleFaitManuel(f)]
+
 /** Ajoute un fait saisi à la main, en brouillon : il passe ensuite par la relecture comme les autres. */
 export async function addFait(rcpId: string, input: Record<string, unknown>): Promise<number> {
   let f
   try { f = validerFait(input) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
-  const rows = await query<{ id: number }>(
-    `INSERT INTO rcp_faits (rcp_id, type, section, page, libelle, gravite, cible_type, cible, population, feu, frequence, portee, contexte, cle)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-     ON CONFLICT (rcp_id, cle) DO NOTHING RETURNING id`,
-    [rcpId, f.type, f.section, f.page, f.libelle, f.gravite, f.cible_type, f.cible, f.population, f.feu, f.frequence, f.portee, f.contexte, cleFaitManuel(f)]
-  ).catch((err: any) => {
+  const rows = await query<{ id: number }>(INSERT_FAIT_SQL, faitParams(rcpId, f)).catch((err: any) => {
     if (err?.code === '23503') throw new AdminError('RCP introuvable.')
     throw err
   })
   if (!rows.length) throw new AdminError('Ce fait existe déjà pour ce RCP.')
   return rows[0].id
+}
+
+export type ImportResultat = { ajoutes: number; doublons: number; erreurs: ImportErreur[] }
+
+/**
+ * Importe en brouillon les faits du JSON produit par une IA externe (voir promptIa).
+ * Tout ou rien pour l'écriture ; les faits invalides sont signalés et laissés de côté,
+ * ceux déjà présents (même type, rubrique et libellé) sont ignorés.
+ */
+export async function importFaitsIa(rcpId: string, texte: unknown): Promise<ImportResultat> {
+  if (typeof texte !== 'string' || texte.length > 500_000) throw new AdminError('JSON manquant ou trop long (500 000 caractères au plus).')
+  let analyse
+  try { analyse = analyserImportIa(texte) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
+  if (!analyse.faits.length) throw new AdminError(`Aucun fait valide (${analyse.erreurs.length} erreur(s)).`)
+  const client = await getPool().connect()
+  try {
+    await client.query('BEGIN')
+    const doc = await client.query('SELECT 1 FROM rcp_documents WHERE rcp_id = $1', [rcpId])
+    if (!doc.rowCount) throw new AdminError('RCP introuvable.')
+    let ajoutes = 0
+    for (const f of analyse.faits) ajoutes += (await client.query(INSERT_FAIT_SQL, faitParams(rcpId, f))).rowCount ?? 0
+    await client.query('COMMIT')
+    return { ajoutes, doublons: analyse.faits.length - ajoutes, erreurs: analyse.erreurs }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
 }
