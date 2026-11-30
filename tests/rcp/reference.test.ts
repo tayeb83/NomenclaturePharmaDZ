@@ -1,0 +1,229 @@
+/**
+ * RCP de référence (sql/43) : saisie dans l'admin, affichage sur les fiches de la DCI,
+ * feux de la carte « RCP en 30 s », pastilles des résultats de recherche.
+ *   node --test tests/rcp/
+ * Les tests d'accès à la base tournent seulement avec TEST_DATABASE_URL (base de TEST) :
+ *   TEST_DATABASE_URL=postgresql://dwa:dwa@localhost:5432/dwa_test node --test tests/rcp/
+ */
+import { test, before, after, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import pg from 'pg'
+import { fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isSafeHttpsUrl, precisionDe, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
+import { cleFaitManuel, validerFait, validerReference } from '../../lib/rcp-reference.ts'
+
+const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
+  id: 1, section: '4.6', page: 3, gravite: null, cible_type: null, cible: null, population: null, ...o,
+})
+
+// ─── Sans base ───────────────────────────────────────────────
+
+test('RCP de référence : adresse https sans identifiants seulement', () => {
+  assert.equal(isSafeHttpsUrl('https://x.public.blob.vercel-storage.com/rcp/a.pdf'), true)
+  for (const bad of ['http://ansm.fr/a.pdf', 'javascript:alert(1)', 'https://u:p@ansm.fr/a.pdf', 'https://localhost/a.pdf', '', null]) {
+    assert.equal(isSafeHttpsUrl(bad as string), false, String(bad))
+  }
+  // un document ANPP reste limité au portail ; un RCP de référence accepte toute adresse https
+  assert.equal(isDisplayableRcp({ pdf_url: 'https://ema.europa.eu/a.pdf', origine: 'anpp' }), false)
+  assert.equal(isDisplayableRcp({ pdf_url: 'https://ema.europa.eu/a.pdf', origine: 'reference' }), true)
+})
+
+test('validerReference : champs obligatoires, DCI normalisées, fiches dédoublonnées', () => {
+  const ok = validerReference({
+    nom_commercial: '  GLUCOPHAGE 850 mg ', source_type: 'ansm', pdf_url: 'https://x.fr/rcp.pdf',
+    dcis: ['metformine ', 'METFORMINE', 'Metformine chlorhydrate'], depose_par: 'Dr M',
+    fiches: [{ n_enreg: '001/A', code: ' C1 ' }, { n_enreg: '001/A', code: 'C1' }],
+  })
+  assert.equal(ok.nom_commercial, 'GLUCOPHAGE 850 mg')
+  assert.deepEqual(ok.dcis, ['METFORMINE', 'METFORMINE CHLORHYDRATE'])
+  assert.deepEqual(ok.fiches, [{ n_enreg: '001/A', code: 'C1' }])
+  assert.equal(ok.source_url, null)
+  const base = { nom_commercial: 'X 1', source_type: 'ema', pdf_url: 'https://x.fr/a.pdf', dcis: ['A'], depose_par: 'Dr M' }
+  assert.throws(() => validerReference({ ...base, pdf_url: 'http://x.fr/a.pdf' }), /PDF manquant/)
+  assert.throws(() => validerReference({ ...base, source_type: 'wikipedia' }), /Source invalide/)
+  assert.throws(() => validerReference({ ...base, dcis: [] }), /substances/)
+  assert.throws(() => validerReference({ ...base, depose_par: ' ' }), /votre nom/)
+  assert.throws(() => validerReference({ ...base, source_url: 'ftp://x' }), /source invalide/)
+})
+
+test('validerFait : champs propres au type, rubrique par défaut, page bornée', () => {
+  const f = validerFait({ type: 'rein', page: '2', libelle: 'DFG < 30 : contre-indiquée', feu: 'rouge', gravite: 'precaution', frequence: 'rare' })
+  assert.deepEqual([f.section, f.page, f.feu, f.gravite, f.frequence, f.portee], ['4.2', 2, 'rouge', null, null, 'substance'])
+  const e = validerFait({ type: 'effet', page: 5, libelle: 'Troubles digestifs', frequence: 'tres_frequent', feu: 'vert', portee: 'produit' })
+  assert.deepEqual([e.section, e.frequence, e.feu, e.portee], ['4.8', 'tres_frequent', null, 'produit'])
+  const i = validerFait({ type: 'interaction', page: 4, libelle: 'Alcool', cible_type: 'dci', cible: 'éthanol ' })
+  assert.equal(i.cible, 'ÉTHANOL')
+  assert.throws(() => validerFait({ type: 'dose', page: 0, libelle: 'x' }), /Page/)
+  assert.throws(() => validerFait({ type: 'dose', page: 2, libelle: 'x', section: '4,2' }), /Rubrique/)
+  assert.throws(() => validerFait({ type: 'conduite', page: 2, libelle: 'x', feu: 'bleu' }), /Feu/)
+  assert.throws(() => validerFait({ type: 'nimporte', page: 2, libelle: 'x' }), /Type/)
+  assert.throws(() => validerFait({ type: 'interaction', page: 2, libelle: 'x', cible_type: 'dci' }), /Cible/)
+  assert.equal(cleFaitManuel(validerFait({ type: 'conseil', page: 1, libelle: 'À prendre au repas' })), 'manuel|conseil|4.2||a prendre au repas')
+})
+
+test('feux : un par thème, le plus sévère ; la gravité tient lieu de feu', () => {
+  const faits = [
+    fait({ id: 1, type: 'grossesse', libelle: 'Grossesse : relais insuline', gravite: 'deconseillee' }),
+    fait({ id: 2, type: 'grossesse', libelle: 'Allaitement', gravite: 'non_precisee' }),
+    fait({ id: 3, type: 'rein', libelle: 'DFG 30–44 : max 1 g/j', feu: 'orange' }),
+    fait({ id: 4, type: 'rein', libelle: 'DFG < 30 : contre-indiquée', feu: 'rouge' }),
+    fait({ id: 5, type: 'conduite', libelle: 'Pas d\'effet', feu: 'vert' }),
+    fait({ id: 6, type: 'dose', libelle: 'max 3 g/j' }),
+  ]
+  const feux = feuxDe(faits)
+  assert.deepEqual(feux.map(f => [f.cle, f.feu, f.fait.id, f.autres]), [
+    ['grossesse', 'orange', 1, 0], ['allaitement', null, 2, 0], ['conduite', 'vert', 5, 0], ['rein', 'rouge', 4, 1],
+  ])
+  assert.equal(precisionDe(faits[0]), 'relais insuline')
+  assert.equal(precisionDe(faits[1]), null)
+  assert.equal(feuDe({ feu: null, gravite: 'contre_indiquee' }), 'rouge')
+  assert.equal(feuDe({ feu: 'vert', gravite: 'contre_indiquee' }), 'vert')  // le feu saisi l'emporte
+})
+
+test('tri : effets par fréquence, nouveaux types après les anciens', () => {
+  const out = sortFaits([
+    fait({ id: 1, type: 'conseil', libelle: 'Au repas' }),
+    fait({ id: 2, type: 'effet', libelle: 'Goût', frequence: 'frequent' }),
+    fait({ id: 3, type: 'effet', libelle: 'Digestif', frequence: 'tres_frequent' }),
+    fait({ id: 4, type: 'dose', libelle: 'max 3 g/j', population: 'adulte' }),
+    fait({ id: 5, type: 'rein', libelle: 'DFG < 30' }),
+  ])
+  assert.deepEqual(out.map(f => f.id), [4, 5, 3, 2, 1])
+})
+
+// ─── Avec la base ────────────────────────────────────────────
+
+const URL_DB = process.env.TEST_DATABASE_URL
+const skip = URL_DB ? false : 'TEST_DATABASE_URL non défini'
+let pool: pg.Pool
+const run: QueryFn = async <T>(sql: string, params?: unknown[]) => (await pool.query(sql, params as any[])).rows as T[]
+const ID = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`
+const PORTAL = (n: number) => `https://rcp.anpp.dz/storage/rcp-pdfs/x/${ID(n)}.pdf`
+const ids: Record<string, number> = {}
+
+before(async () => {
+  if (!URL_DB) return
+  process.env.DATABASE_URL = URL_DB
+  pool = new pg.Pool({ connectionString: URL_DB })
+  for (const f of ['26_rcp_anpp.sql', '27_rcp_faits.sql', '43_rcp_reference.sql']) {
+    await pool.query(readFileSync(new URL(`../../sql/${f}`, import.meta.url), 'utf8'))
+  }
+  // sous-ensemble compatible de sql/01 si la base de test ne l'a pas
+  await pool.query(`CREATE TABLE IF NOT EXISTS enregistrements (id SERIAL PRIMARY KEY, n_enreg TEXT NOT NULL, code TEXT, dci TEXT NOT NULL, nom_marque TEXT NOT NULL)`)
+})
+after(async () => {
+  if (pool) await pool.query(`DELETE FROM enregistrements WHERE n_enreg LIKE 'TST/%'`).catch(() => {})
+  await pool?.end()
+})
+
+beforeEach(async () => {
+  if (!URL_DB) return
+  await pool.query('TRUNCATE rcp_documents, rcp_fiches, rcp_dci, rcp_faits CASCADE')
+  await pool.query(`UPDATE rcp_reglages SET actif = TRUE`)
+  await pool.query(`DELETE FROM enregistrements WHERE n_enreg LIKE 'TST/%'`)
+  for (const [k, n, code, dci, nom] of [
+    ['anpp', 'TST/1', 'C1', 'METFORMINE', 'GLUMET'],
+    ['sans', 'TST/2', '', ' metformine ', 'DIABEFORM'],
+    ['autre', 'TST/3', 'C3', 'PARACETAMOL', 'DOLI'],
+  ]) {
+    ids[k] = (await pool.query(`INSERT INTO enregistrements (n_enreg, code, dci, nom_marque) VALUES ($1, $2, $3, $4) RETURNING id`, [n, code, dci, nom])).rows[0].id
+  }
+  // RCP ANPP rattaché à GLUMET
+  await pool.query(`INSERT INTO rcp_documents (rcp_id, nom_commercial, pdf_url) VALUES ($1, 'GLUMET', $2)`, [ID(1), PORTAL(1)])
+  await pool.query(`INSERT INTO rcp_fiches (rcp_id, n_enreg, code, statut) VALUES ($1, 'TST/1', 'C1', 'auto')`, [ID(1)])
+  await pool.query(`INSERT INTO rcp_dci (rcp_id, dci) VALUES ($1, 'METFORMINE')`, [ID(1)])
+})
+
+async function addFait(n: number, o: { type: string; libelle: string; status?: string; feu?: string; gravite?: string; portee?: string }) {
+  await pool.query(
+    `INSERT INTO rcp_faits (rcp_id, type, section, page, libelle, gravite, feu, portee, cle, status, reviewed_by, reviewed_at)
+     VALUES ($1, $2, '4.6', 2, $3, $4, $5, $6, $3, $7, $8, '2026-11-14')`,
+    [ID(n), o.type, o.libelle, o.gravite ?? null, o.feu ?? null, o.portee ?? 'substance', o.status ?? 'publie', (o.status ?? 'publie') === 'publie' ? 'Dr X' : null],
+  )
+}
+
+test('admin : un RCP de référence se crée avec ses substances, et ses faits entrent en brouillon', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  const id = await admin.createReference({
+    nom_commercial: 'GLUCOPHAGE 850 mg', source_type: 'ansm', pdf_url: 'https://x.public.blob.vercel-storage.com/rcp/g.pdf',
+    source_url: 'https://base-donnees-publique.medicaments.gouv.fr/x', version_texte: '03/2025', dcis: ['metformine'], depose_par: 'Dr M',
+  })
+  const [doc] = (await pool.query('SELECT origine, source_type, depose_par FROM rcp_documents WHERE rcp_id = $1', [id])).rows
+  assert.deepEqual(doc, { origine: 'reference', source_type: 'ansm', depose_par: 'Dr M' })
+  assert.deepEqual((await pool.query('SELECT dci FROM rcp_dci WHERE rcp_id = $1', [id])).rows, [{ dci: 'METFORMINE' }])
+  await assert.rejects(admin.createReference({ nom_commercial: 'Y', source_type: 'ansm', pdf_url: 'https://x.public.blob.vercel-storage.com/rcp/g.pdf', dcis: ['A'], depose_par: 'M' }), /Produit|déjà/)
+
+  const fid = await admin.addFait(id, { type: 'conduite', page: 4, libelle: 'Pas d\'effet', feu: 'vert' })
+  const [f] = (await pool.query('SELECT status, section, feu, portee FROM rcp_faits WHERE id = $1', [fid])).rows
+  assert.deepEqual(f, { status: 'brouillon', section: '4.7', feu: 'vert', portee: 'substance' })
+  await assert.rejects(admin.addFait(id, { type: 'conduite', page: 4, libelle: 'Pas d’effet', feu: 'vert' }), /existe déjà/)
+  await assert.rejects(admin.addFait(id, { type: 'conduite', page: 0, libelle: 'x' }), /Page/)
+  await admin.updateFait(fid, { feu: 'orange' })
+  await assert.rejects(admin.updateFait(fid, { feu: 'bleu' }), /Feu invalide/)
+  assert.equal((await pool.query('SELECT feu FROM rcp_faits WHERE id = $1', [fid])).rows[0].feu, 'orange')
+  const docs = await admin.listDocuments(true, true)
+  assert.deepEqual(docs.map(d => [d.origine, d.dcis]), [['reference', ['METFORMINE']], ['anpp', ['METFORMINE']]])
+})
+
+test('fiche : le RCP ANPP passe d\'abord ; à défaut, le RCP de référence de la substance', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO rcp_documents (rcp_id, nom_commercial, pdf_url, origine, source_type) VALUES ($1, 'GLUCOPHAGE', 'https://x.fr/g.pdf', 'reference', 'ansm')`, [ID(2)])
+  await pool.query(`INSERT INTO rcp_dci (rcp_id, dci) VALUES ($1, 'METFORMINE')`, [ID(2)])
+  await addFait(2, { type: 'grossesse', libelle: 'Grossesse', gravite: 'deconseillee' })
+  await addFait(2, { type: 'effet', libelle: 'Excipient lactose', portee: 'produit' })
+  await addFait(2, { type: 'conseil', libelle: 'Brouillon', status: 'brouillon' })
+
+  const anpp = await fetchRcpForFiche(run, 'TST/1', 'C1', 'METFORMINE')
+  assert.deepEqual(anpp.map(r => [r.nom_commercial, r.origine, r.rattachement]), [['GLUMET', 'anpp', 'fiche']])
+
+  const ref = await fetchRcpForFiche(run, 'TST/2', '', ' metformine')
+  assert.deepEqual(ref.map(r => [r.nom_commercial, r.origine, r.rattachement, r.source_type]), [['GLUCOPHAGE', 'reference', 'dci', 'ansm']])
+  // portée « produit » écartée hors des fiches rattachées ; brouillon jamais affiché
+  assert.deepEqual(ref[0].faits.map(f => f.libelle), ['Grossesse'])
+  assert.deepEqual(ref[0].relecture, { par: 'Dr X', le: '2026-11-14' })
+
+  assert.deepEqual(await fetchRcpForFiche(run, 'TST/2', '', null), [])           // sans DCI, pas de repli
+  assert.deepEqual(await fetchRcpForFiche(run, 'TST/3', 'C3', 'PARACETAMOL'), []) // autre substance
+
+  // retiré : plus rien ; interrupteur « liens » : plus rien non plus
+  await pool.query('UPDATE rcp_documents SET retire = TRUE WHERE rcp_id = $1', [ID(2)])
+  assert.deepEqual(await fetchRcpForFiche(run, 'TST/2', '', 'METFORMINE'), [])
+})
+
+test('portée restreinte : le RCP de référence ne vaut que pour ses fiches, faits « produit » compris', { skip }, async () => {
+  await pool.query(
+    `INSERT INTO rcp_documents (rcp_id, nom_commercial, pdf_url, origine, source_type) VALUES ($1, 'GLUCOPHAGE XR', 'https://x.fr/xr.pdf', 'reference', 'ema')`, [ID(3)])
+  await pool.query(`INSERT INTO rcp_dci (rcp_id, dci) VALUES ($1, 'METFORMINE')`, [ID(3)])
+  await pool.query(`INSERT INTO rcp_fiches (rcp_id, n_enreg, code, statut) VALUES ($1, 'TST/2', '', 'confirme')`, [ID(3)])
+  await addFait(3, { type: 'conseil', libelle: 'Ne pas écraser', portee: 'produit' })
+  const out = await fetchRcpForFiche(run, 'TST/2', '', 'METFORMINE')
+  assert.deepEqual(out.map(r => [r.nom_commercial, r.rattachement]), [['GLUCOPHAGE XR', 'fiche']])
+  assert.deepEqual(out[0].faits.map(f => f.libelle), ['Ne pas écraser'])
+})
+
+test('pastilles de recherche : RCP de la fiche, sinon de la substance, avec les feux publiés', { skip }, async () => {
+  await addFait(1, { type: 'grossesse', libelle: 'Grossesse', gravite: 'contre_indiquee' })
+  await pool.query(
+    `INSERT INTO rcp_documents (rcp_id, nom_commercial, pdf_url, origine, source_type) VALUES ($1, 'GLUCOPHAGE', 'https://x.fr/g.pdf', 'reference', 'ansm')`, [ID(2)])
+  await pool.query(`INSERT INTO rcp_dci (rcp_id, dci) VALUES ($1, 'METFORMINE')`, [ID(2)])
+  await addFait(2, { type: 'rein', libelle: 'DFG < 30 : CI', feu: 'rouge' })
+  await addFait(2, { type: 'conduite', libelle: 'Pas d\'effet', feu: 'vert' })
+
+  const b = await fetchRcpBadges(run, [ids.anpp, ids.sans, ids.autre, -1])
+  assert.deepEqual(b[ids.anpp], { origine: 'anpp', feux: [{ cle: 'grossesse', feu: 'rouge' }] })
+  assert.deepEqual(b[ids.sans], { origine: 'reference', feux: [{ cle: 'conduite', feu: 'vert' }, { cle: 'rein', feu: 'rouge' }] })
+  assert.equal(b[ids.autre], undefined)
+
+  await pool.query(`UPDATE rcp_reglages SET actif = FALSE WHERE cle = 'faits'`)
+  assert.deepEqual((await fetchRcpBadges(run, [ids.sans]))[ids.sans], { origine: 'reference', feux: [] })
+  await pool.query(`UPDATE rcp_reglages SET actif = FALSE WHERE cle = 'liens'`)
+  assert.deepEqual(await fetchRcpBadges(run, [ids.anpp, ids.sans]), {})
+})
+
+test('sql/27 rejoué après sql/43 ne restreint pas les types de faits', { skip }, async () => {
+  await addFait(1, { type: 'conseil', libelle: 'Au repas' })
+  await pool.query(readFileSync(new URL('../../sql/27_rcp_faits.sql', import.meta.url), 'utf8'))
+  await pool.query(readFileSync(new URL('../../sql/43_rcp_reference.sql', import.meta.url), 'utf8'))
+  await addFait(1, { type: 'effet', libelle: 'Nausées' })
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM rcp_faits')).rows[0].n, 2)
+})

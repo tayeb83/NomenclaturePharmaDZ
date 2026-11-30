@@ -939,6 +939,28 @@ la base). La même page porte les **interrupteurs d'urgence** : couper les faits
 ou retirer un laboratoire ou un document, avec effet immédiat. Tests : `npm run test:rcp`
 (avec `TEST_DATABASE_URL` pour la partie base) et `python3 -m unittest discover -s scripts/tests`.
 
+### RCP de référence et carte « RCP en 30 s » (`sql/43_rcp_reference.sql`)
+
+Pour une substance **sans RCP ANPP**, l'admin dépose un **RCP de référence** (ANSM/BDPM, EMA/EPAR, laboratoire…) :
+**/admin/rcp → Ajouter un RCP de référence**. On choisit la ou les DCI de la nomenclature, le produit de référence,
+la source, la date de révision, et le PDF (déposé sur Vercel Blob, 4 Mo maximum, ou adresse https officielle).
+Portée : toute la substance, ou seulement certaines fiches.
+
+Les faits se saisissent à la main en brouillon (ou s'importent avec `extract_rcp_faits.py` / `import_rcp_faits.py`,
+en nommant le PDF `<rcp_id>.pdf`), puis passent par la même relecture. Nouveaux types : `rein`, `conduite`, `effet`
+(avec fréquence) et `conseil`. Les champs ajoutés sont `feu` (vert, orange ou rouge) et `portee` : un fait `produit`
+(excipients, conservation) ne s'affiche que sur les fiches rattachées au document.
+
+Sur la fiche, le RCP ANPP passe toujours en premier. Si la fiche n'en a pas, on affiche le RCP de référence de sa DCI,
+avec un avertissement « autre produit, même substance ». La carte montre la source, la version, le PDF et le relecteur.
+Viennent ensuite quatre feux (grossesse, allaitement, conduite, rein), puis la posologie, les contre-indications,
+les interactions et les effets par fréquence. Les conseils au comptoir s'envoient sur WhatsApp. Chaque repère renvoie
+à sa page dans le PDF. Les résultats de recherche affichent une pastille 📄 RCP et les feux.
+
+```bash
+psql "$DATABASE_URL" -f sql/43_rcp_reference.sql
+```
+
 ## Navigation par classe thérapeutique (ATC)
 
 Pages `/classes-therapeutiques` (les 14 groupes anatomiques) et `/classes-therapeutiques/[code]` (drill-down niveau 1 → 5, avec fil d'Ariane, sous-classes et DCI de la nomenclature mappées). Les codes ATC des fiches médicaments sont cliquables vers ces pages.

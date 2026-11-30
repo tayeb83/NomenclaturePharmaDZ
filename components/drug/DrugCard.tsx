@@ -35,6 +35,23 @@ const TYPE_LABELS: Record<string, { fr: string; ar: string }> = {
   GE: { fr: 'Générique', ar: 'جنيس' }, 'Gé': { fr: 'Générique', ar: 'جنيس' }, RE: { fr: 'Référence', ar: 'مرجعي' },
   BIO: { fr: 'Biologique', ar: 'بيولوجي' }, I: { fr: 'Innovateur', ar: 'مبتكر' }, 'Ré': { fr: 'Référence', ar: 'مرجعي' },
 }
+const FEU_PASTILLE = {
+  rouge: { bg: '#fee2e2', color: '#991b1b', icon: '⛔' },
+  orange: { bg: '#fef3c7', color: '#92400e', icon: '⚠️' },
+  vert: { bg: '#dcfce7', color: '#166534', icon: '✓' },
+  gris: { bg: '#f1f5f9', color: '#475569', icon: '•' },
+} as const
+const FEU_NOM = {
+  grossesse: { fr: 'Grossesse', ar: 'الحمل' }, allaitement: { fr: 'Allaitement', ar: 'الرضاعة' },
+  conduite: { fr: 'Conduite', ar: 'السياقة' }, rein: { fr: 'Rein', ar: 'الكلى' },
+} as const
+const FEU_TITRE = {
+  rouge: { fr: 'contre-indication ou risque majeur', ar: 'مانع أو خطر كبير' },
+  orange: { fr: 'prudence', ar: 'حذر' },
+  vert: { fr: 'pas de restriction particulière', ar: 'دون قيد خاص' },
+  gris: { fr: 'voir le RCP', ar: 'راجع RCP' },
+} as const
+
 const STATUT_LABELS: Record<string, { fr: string; ar: string }> = {
   F: { fr: '🇩🇿 Local', ar: '🇩🇿 محلي' }, I: { fr: '📦 Importé', ar: '📦 مستورد' },
 }
@@ -154,6 +171,23 @@ export function DrugCard({
               ? (lang === 'ar' ? `صنف ATC ${drug.allergie.via}` : `classe ATC ${drug.allergie.via}`)
               : (lang === 'ar' ? `المادة: ${drug.allergie.via}` : `substance : ${drug.allergie.via}`)}
           </span>
+        </div>
+      )}
+      {drug.rcp && (
+        <div className="drug-rcp" aria-label={lang === 'ar' ? 'معالم RCP' : 'Repères du RCP'}>
+          <span className="drug-rcp-doc" title={drug.rcp.origine === 'reference'
+            ? (lang === 'ar' ? 'RCP مرجعي لنفس المادة' : 'RCP de référence de la substance')
+            : (lang === 'ar' ? 'RCP الرسمي (ANPP)' : 'RCP officiel (ANPP)')}>
+            📄 RCP{drug.rcp.origine === 'reference' ? (lang === 'ar' ? ' مرجعي' : ' réf.') : ''}
+          </span>
+          {drug.rcp.feux.map(f => {
+            const st = FEU_PASTILLE[f.feu ?? 'gris']
+            return (
+              <span key={f.cle} style={{ background: st.bg, color: st.color }} title={`${FEU_NOM[f.cle][lang]} : ${FEU_TITRE[f.feu ?? 'gris'][lang]}`}>
+                <span aria-hidden>{st.icon}</span> {FEU_NOM[f.cle][lang]}
+              </span>
+            )
+          })}
         </div>
       )}
       {isRetrait && drug.motif_retrait && (

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
+import { FaitForm, ReferenceForm, SOURCES } from './ReferenceForms'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
 const input: React.CSSProperties = { border: '1px solid #cbd5e1', borderRadius: 6, padding: '7px 10px', fontSize: 13.5, fontFamily: 'inherit', minWidth: 0 }
@@ -15,7 +16,10 @@ const GRAVITE_LABEL: Record<string, string> = {
   a_prendre_en_compte: 'à prendre en compte', non_precisee: 'non précisée',
 }
 
-type Tables = { liens: boolean; faits: boolean }
+type Tables = { liens: boolean; faits: boolean; reference?: boolean }
+const FEU_LABEL: Record<string, string> = { vert: '🟢', orange: '🟠', rouge: '🔴' }
+const FREQ_LABEL: Record<string, string> = { tres_frequent: 'très fréquent', frequent: 'fréquent', peu_frequent: 'peu fréquent', rare: 'rare', tres_rare: 'très rare', indeterminee: 'fréquence indéterminée' }
+const sourceLabel = (v: string | null) => SOURCES.find(s => s.v === v)?.label ?? 'Référence'
 
 async function api(body: Record<string, unknown>) {
   const res = await fetch('/api/admin/rcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -42,6 +46,7 @@ export function RcpAdminClient() {
   const [confirmOff, setConfirmOff] = useState<'liens' | 'faits' | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showRef, setShowRef] = useState(false)
 
   useEffect(() => { try { setReviewer(localStorage.getItem('rcp_reviewer') || '') } catch { /* stockage indisponible */ } }, [])
   const saveReviewer = (v: string) => { setReviewer(v); try { localStorage.setItem('rcp_reviewer', v) } catch { /* ignoré */ } }
@@ -104,7 +109,7 @@ export function RcpAdminClient() {
   return (
     <div style={{ maxWidth: 1180, margin: '0 auto', padding: 20, display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>📄 RCP de l'ANPP</h1>
+        <h1 style={{ fontSize: 22, margin: 0 }}>📄 RCP : ANPP et références</h1>
         <Link href="/admin" style={{ color: '#0284c7', fontSize: 13 }}>← Administration</Link>
       </div>
 
@@ -118,7 +123,31 @@ export function RcpAdminClient() {
           Appliquez <code>sql/27_rcp_faits.sql</code> pour activer les faits et les interrupteurs.
         </div>
       )}
+      {tables && tables.faits && !tables.reference && (
+        <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, fontSize: 13 }}>
+          Appliquez <code>sql/43_rcp_reference.sql</code> pour déposer des RCP de référence (ANSM, EMA…) et saisir feux, effets et conseils.
+        </div>
+      )}
       {msg && <div style={{ background: '#e0f2fe', borderRadius: 8, padding: '8px 12px', fontSize: 13 }}>{msg}</div>}
+
+      {tables?.reference && (
+        <section style={box}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <h2 style={{ fontSize: 16, margin: 0 }}>➕ Ajouter un RCP de référence</h2>
+              <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>
+                Pour une substance sans RCP ANPP : PDF de l'ANSM, de l'EMA ou du laboratoire, source citée. Il s'affiche sur les fiches de la DCI une fois ses faits relus et publiés.
+              </p>
+            </div>
+            <button style={btn(showRef ? 'white' : '#0f172a', showRef ? '#0f172a' : 'white', '#0f172a')} onClick={() => setShowRef(!showRef)}>{showRef ? 'Fermer' : 'Ajouter'}</button>
+          </div>
+          {showRef && (
+            <div style={{ marginTop: 12 }}>
+              <ReferenceForm auteur={reviewer} setAuteur={saveReviewer} onCreated={id => { setShowRef(false); load().then(() => setSel(id)) }} />
+            </div>
+          )}
+        </section>
+      )}
 
       {tables?.faits && (
         <section style={box}>
@@ -169,8 +198,9 @@ export function RcpAdminClient() {
                   display: 'block', width: '100%', textAlign: 'left', padding: '6px 8px', border: 'none', borderRadius: 6, cursor: 'pointer',
                   fontSize: 12.5, background: d.rcp_id === sel ? '#e0f2fe' : 'transparent', fontFamily: 'inherit',
                 }}>
+                  {d.origine === 'reference' && <span style={{ background: '#0f172a', color: 'white', borderRadius: 4, padding: '0 5px', fontSize: 10.5, fontWeight: 700, marginRight: 5 }}>{sourceLabel(d.source_type)}</span>}
                   <strong>{d.nom_commercial}</strong>{d.retire ? ' 🔴' : d.faits_masques ? ' 🟠' : ''}
-                  <div style={{ color: '#64748b' }}>{d.laboratoire_anpp} · {d.nb_fiches} fiche(s) · 📝 {d.nb_brouillon} ✅ {d.nb_publie}</div>
+                  <div style={{ color: '#64748b' }}>{d.laboratoire_anpp}{d.laboratoire_anpp ? ' · ' : ''}{d.origine === 'reference' && !d.nb_fiches ? `DCI ${d.dcis.join(', ')}` : `${d.nb_fiches} fiche(s)`} · 📝 {d.nb_brouillon} ✅ {d.nb_publie}</div>
                 </button>
               ))}
             </div>
@@ -183,7 +213,15 @@ export function RcpAdminClient() {
                   <strong style={{ fontSize: 16 }}>{doc.nom_commercial}</strong>
                   <span style={{ fontSize: 12.5, color: '#64748b' }}>{doc.laboratoire_anpp} · version du texte : {doc.version_texte || 'non lue'}</span>
                   <a href={doc.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>PDF ↗</a>
+                  {doc.source_url && <a href={doc.source_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>Page source ↗</a>}
                 </div>
+                {doc.origine === 'reference' && (
+                  <p style={{ fontSize: 12.5, color: '#475569', margin: '0 0 8px', background: '#f1f5f9', borderRadius: 6, padding: '6px 9px' }}>
+                    RCP de référence · {sourceLabel(doc.source_type)} · substance(s) : <strong>{doc.dcis.join(', ') || '—'}</strong> ·{' '}
+                    {doc.nb_fiches ? `limité à ${doc.nb_fiches} fiche(s)` : 'toutes les fiches de la DCI sans RCP ANPP'}.
+                    Import en masse possible : nommez le PDF <code>{doc.rcp_id}.pdf</code>, puis <code>extract_rcp_faits.py</code> et <code>import_rcp_faits.py</code>.
+                  </p>
+                )}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
                   <button style={btn(doc.retire ? '#fef2f2' : 'white')} disabled={busy} onClick={() => run({ action: 'document', rcp: doc.rcp_id, retire: !doc.retire }, doc.retire ? 'Rétabli.' : 'Retiré.')}>
                     {doc.retire ? '🔴 Retiré : rétablir' : 'Retirer ce RCP du site'}
@@ -206,6 +244,7 @@ export function RcpAdminClient() {
                         Publier les {doc.nb_brouillon} brouillon(s) relus
                       </button>
                     </div>
+                    {tables.reference && <div style={{ marginBottom: 12 }}><FaitForm rcp={doc.rcp_id} onAdded={() => { load(); loadFaits(doc.rcp_id) }} /></div>}
                     <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 10px' }}>
                       Vérifiez chaque fait dans le PDF (lien « p.N ») avant de publier. Le contexte en italique est la phrase d'origine : il n'est jamais affiché au public.
                     </p>
@@ -221,7 +260,11 @@ export function RcpAdminClient() {
                                 {f.type === 'dose' ? `dose · ${f.population ?? ''}`
                                   : f.type === 'contre_indication' ? 'contre-indication'
                                   : f.type === 'grossesse' ? `grossesse/allaitement · ${GRAVITE_LABEL[f.gravite ?? 'non_precisee']}`
-                                  : `interaction · ${GRAVITE_LABEL[f.gravite ?? 'non_precisee']}`}
+                                  : f.type === 'interaction' ? `interaction · ${GRAVITE_LABEL[f.gravite ?? 'non_precisee']}`
+                                  : f.type === 'effet' ? `effet · ${FREQ_LABEL[f.frequence ?? 'indeterminee']}`
+                                  : f.type}
+                                {f.feu ? ` · ${FEU_LABEL[f.feu]}` : ''}
+                                {f.portee === 'produit' ? ' · portée produit' : ''}
                                 {f.cible ? ` · → ${f.cible_type} ${f.cible}` : ''}
                               </span>
                               <a href={`${doc.pdf_url}#page=${f.page}`} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 12.5, marginLeft: 'auto' }}>RCP {f.section} · p.{f.page} ↗</a>
@@ -234,6 +277,12 @@ export function RcpAdminClient() {
                               {f.status !== 'publie' && <button style={btn('#16a34a', 'white', '#16a34a')} disabled={busy || !reviewer.trim() || val !== f.libelle} onClick={() => run({ action: 'fait', id: f.id, status: 'publie', reviewed_by: reviewer }, 'Publié.', () => loadFaits(doc.rcp_id))}>Publier</button>}
                               {f.status !== 'rejete' && <button style={btn('white', '#991b1b', '#fca5a5')} disabled={busy} onClick={() => run({ action: 'fait', id: f.id, status: 'rejete', reviewed_by: reviewer }, 'Rejeté.', () => loadFaits(doc.rcp_id))}>Rejeter</button>}
                               {f.status !== 'brouillon' && <button style={btn()} disabled={busy} onClick={() => run({ action: 'fait', id: f.id, status: 'brouillon' }, 'Remis en brouillon.', () => loadFaits(doc.rcp_id))}>Dépublier</button>}
+                              {tables.reference && ['grossesse', 'conduite', 'rein'].includes(f.type) && (
+                                <select style={{ ...input, width: 'auto' }} value={f.feu ?? ''} disabled={busy} aria-label="Feu"
+                                  onChange={e => run({ action: 'fait', id: f.id, feu: e.target.value || null }, 'Feu enregistré.', () => loadFaits(doc.rcp_id))}>
+                                  <option value="">feu : selon la gravité</option><option value="vert">🟢 vert</option><option value="orange">🟠 orange</option><option value="rouge">🔴 rouge</option>
+                                </select>
+                              )}
                             </div>
                             {f.contexte && <p style={{ margin: '6px 0 0', fontSize: 12, color: '#64748b', fontStyle: 'italic' }}>« {f.contexte} »</p>}
                             {f.reviewed_by && <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#94a3b8' }}>Relu par {f.reviewed_by}{f.reviewed_at ? ` le ${String(f.reviewed_at).slice(0, 10)}` : ''}</p>}

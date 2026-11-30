@@ -3,27 +3,33 @@ import { revalidateTag } from 'next/cache'
 import { checkAdminAuth } from '@/lib/admin-auth'
 import { RCP_TAG } from '@/lib/rcp'
 import {
-  AdminError, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts, setDocumentFlags,
-  setLaboratoireFlags, setReglage, tablesState, updateFait,
+  AdminError, addFait, createReference, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
+  searchDcis, setDocumentFlags, setLaboratoireFlags, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
 
 const unauthorized = () => NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
 
-/** Sans paramètre : interrupteurs et liste des RCP. Avec ?rcp=<uuid> : les faits d'un RCP. */
+/**
+ * Sans paramètre : interrupteurs et liste des RCP. Avec ?rcp=<uuid> : les faits d'un RCP.
+ * ?dcis=<texte> : substances de la nomenclature ; ?fiches=DCI1|DCI2 : leurs fiches (RCP de référence).
+ */
 export async function GET(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
   try {
     const tables = await tablesState()
     if (!tables.liens) return NextResponse.json({ tables, reglages: null, documents: [] })
-    const rcp = new URL(request.url).searchParams.get('rcp')
+    const params = new URL(request.url).searchParams
+    const rcp = params.get('rcp')
     if (rcp) {
       if (!isUuid(rcp)) return NextResponse.json({ error: 'Identifiant invalide' }, { status: 400 })
-      return NextResponse.json({ faits: tables.faits ? await listFaits(rcp) : [] })
+      return NextResponse.json({ faits: tables.faits ? await listFaits(rcp, tables.reference) : [] })
     }
+    if (params.has('dcis')) return NextResponse.json({ dcis: await searchDcis(params.get('dcis') ?? '') })
+    if (params.has('fiches')) return NextResponse.json({ fiches: await fichesDeDcis((params.get('fiches') ?? '').split('|')) })
     return NextResponse.json({
       tables,
       reglages: tables.faits ? await getReglagesAdmin() : { liens: true, faits: false },
-      documents: await listDocuments(tables.faits),
+      documents: await listDocuments(tables.faits, tables.reference),
     })
   } catch (err) {
     console.error('Admin RCP GET error:', err)
@@ -33,7 +39,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions (corps JSON { action, … }) : reglage, fait, publier_brouillons,
- * document, laboratoire, actualiser. Chaque écriture vide le cache des fiches.
+ * document, laboratoire, actualiser, creer_reference, ajouter_fait. Chaque écriture vide le cache des fiches.
  */
 export async function POST(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
@@ -52,7 +58,16 @@ export async function POST(request: NextRequest) {
         break
       case 'fait':
         if (!Number.isInteger(body.id)) throw new AdminError('Identifiant invalide.')
-        await updateFait(body.id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by })
+        await updateFait(body.id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by, feu: body.feu, portee: body.portee })
+        break
+      case 'creer_reference':
+        if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
+        result = { rcp: await createReference(body) }
+        break
+      case 'ajouter_fait':
+        if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
+        if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
+        result = { id: await addFait(body.rcp, body.fait ?? {}) }
         break
       case 'publier_brouillons':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
@@ -76,7 +91,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     if (err instanceof AdminError) return NextResponse.json({ error: err.message }, { status: 400 })
     if (err?.code === '42P01' || err?.code === '42703') {
-      return NextResponse.json({ error: 'Tables absentes : appliquez sql/26_rcp_anpp.sql et sql/27_rcp_faits.sql' }, { status: 500 })
+      return NextResponse.json({ error: 'Tables absentes : appliquez sql/26_rcp_anpp.sql, sql/27_rcp_faits.sql et sql/43_rcp_reference.sql' }, { status: 500 })
     }
     if (err?.code === '23514') return NextResponse.json({ error: 'Refusé par la base (publication sans relecteur ?).' }, { status: 400 })
     console.error('Admin RCP POST error:', err)

@@ -71,6 +71,8 @@ export type SearchResult = {
   critical_class_therapeutique?: string | null
   /** Filtre « allergie connue » en mode signalement : l'allergie choisie concerne cette ligne (substance ou classe déclarée). */
   allergie?: { code: string; relation: 'exact' | 'classe' | 'proche'; via: string } | null
+  /** RCP disponible (ANPP ou de référence) et ses feux : grossesse, allaitement, conduite, rein (sql/43). */
+  rcp?: { origine: 'anpp' | 'reference'; feux: { cle: 'grossesse' | 'allaitement' | 'conduite' | 'rein'; feu: 'vert' | 'orange' | 'rouge' | null }[] } | null
 }
 
 export type Stats = {

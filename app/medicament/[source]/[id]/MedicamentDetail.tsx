@@ -210,9 +210,10 @@ export async function buildMedicamentMetadata(
     const [ppa, atcHierarchy, rcps] = await Promise.all([
       getPpa(med.n_enreg, med.code).catch(() => null),
       getCachedAtcHierarchyByDci(med.dci).catch(() => []),
-      getRcpForFiche(med.n_enreg, med.code).catch(() => []),
+      getRcpForFiche(med.n_enreg, med.code, med.dci).catch(() => []),
     ])
-    extras = { ppa, classe: pickClasseAtc(atcHierarchy, med.code_atc, lang), hasRcp: rcps.length > 0 }
+    // « notice officielle (RCP ANPP) » : seulement pour un RCP algérien, pas pour un RCP de référence
+    extras = { ppa, classe: pickClasseAtc(atcHierarchy, med.code_atc, lang), hasRcp: rcps.some(r => r.origine !== 'reference') }
   }
   const title = buildMedicamentTitle(med, lang, extras)
   const description = buildMedicamentDescription(med, lang, extras)
@@ -292,7 +293,8 @@ export async function MedicamentDetail(
     med.dci ? getPublishedMonographie(med.dci, lang) : Promise.resolve(null),
     getPpa(med.n_enreg, med.code).catch(() => null),
     // RCP publié par l'ANPP : rattaché aux seules fiches de la nomenclature en vigueur
-    med.source === 'enregistrement' ? getRcpForFiche(med.n_enreg, med.code).catch(() => []) : Promise.resolve([]),
+    // À défaut, RCP de référence de la substance (ANSM, EMA… déposé dans l'admin)
+    med.source === 'enregistrement' ? getRcpForFiche(med.n_enreg, med.code, med.dci).catch(() => []) : Promise.resolve([]),
     // Interactions que d'autres RCP citent pour cette substance (lecture dans l'autre sens)
     getInteractionsVers(med.dci).catch(() => []),
     // Interactions du Thesaurus ANSM pour la substance de la fiche (jamais pour un médicament retiré)
@@ -703,7 +705,9 @@ export async function MedicamentDetail(
                 {!isRetrait && !isNonRenouv && (
                   rcps.length > 0 ? (
                     <a className="fiche-btn" href="#rcp">
-                      {pickLang(lang, { fr: 'Voir le RCP officiel', ar: 'عرض RCP الرسمي' })}
+                      {rcps.some(r => r.origine !== 'reference')
+                        ? pickLang(lang, { fr: 'Voir le RCP officiel', ar: 'عرض RCP الرسمي' })
+                        : pickLang(lang, { fr: 'Le RCP en 30 secondes', ar: 'RCP في 30 ثانية' })}
                     </a>
                   ) : (
                     <a className="fiche-btn fiche-btn-outline" href={RCP_PORTAL_URL} target="_blank" rel="noopener noreferrer">
@@ -732,7 +736,7 @@ export async function MedicamentDetail(
 
           {/* ─── Monographie de la DCI (contenu saisi et relu) ──── */}
           {/* ─── RCP officiel (ANPP) : lien vers le PDF du portail ─── */}
-          <RcpSection rcps={rcps} lang={lang} />
+          <RcpSection rcps={rcps} lang={lang} partage={{ titre: medicamentDesignation(med), url: canonicalUrl }} />
           {!interactionsAnsm && entrantes}
 
           {monographie && <MonographieSection m={monographie} dci={med.dci} lang={lang} />}
