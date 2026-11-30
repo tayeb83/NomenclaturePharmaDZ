@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     const rcp = params.get('rcp')
     if (rcp) {
       if (!isUuid(rcp)) return NextResponse.json({ error: 'Identifiant invalide' }, { status: 400 })
-      return NextResponse.json({ faits: tables.faits ? await listFaits(rcp, tables.reference) : [] })
+      return NextResponse.json({ faits: tables.faits ? await listFaits(rcp, tables.reference, tables.carte) : [] })
     }
     if (params.has('dcis')) return NextResponse.json({ dcis: await searchDcis(params.get('dcis') ?? '') })
     if (params.has('fiches')) return NextResponse.json({ fiches: await fichesDeDcis((params.get('fiches') ?? '').split('|')) })
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
         // pg renvoie les identifiants BIGSERIAL en texte : « 42 » est accepté comme 42
         const id = idFait(body.id)
         if (id === null) throw new AdminError('Identifiant invalide.')
-        await updateFait(id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by, feu: body.feu, portee: body.portee })
+        await updateFait(id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by, feu: body.feu, portee: body.portee, libelle_ar: body.libelle_ar, epingle: body.epingle })
         break
       }
       case 'faits_masse':
@@ -74,12 +74,12 @@ export async function POST(request: NextRequest) {
       case 'importer_ia':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
         if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
-        result = await importFaitsIa(body.rcp, body.json)
+        result = await importFaitsIa(body.rcp, body.json, { carte: (await tablesState()).carte, rejeterAuto: body.rejeter_auto === true })
         break
       case 'ajouter_fait':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
         if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
-        result = { id: await addFait(body.rcp, body.fait ?? {}) }
+        result = { id: await addFait(body.rcp, body.fait ?? {}, (await tablesState()).carte) }
         break
       case 'publier_brouillons':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')

@@ -9,7 +9,7 @@ import type { AdminDocument, AdminFait } from '@/lib/rcp-admin'
  * avec les faits publiés et, au choix, les brouillons. Les liens vers les DCI et classes
  * des interactions ne sont résolus que sur le site.
  */
-export function ApercuRcp({ doc, faits, avecBrouillons }: { doc: AdminDocument; faits: AdminFait[]; avecBrouillons: boolean }) {
+export function ApercuRcp({ doc, faits, avecBrouillons, lang = 'fr' }: { doc: AdminDocument; faits: AdminFait[]; avecBrouillons: boolean; lang?: 'fr' | 'ar' }) {
   const visibles: RcpFait[] = faits
     .filter(f => f.status === 'publie' || (avecBrouillons && f.status === 'brouillon'))
     // un RCP de référence sans fiche rattachée s'affiche au niveau de la DCI : les faits « produit » n'y figurent pas
@@ -19,6 +19,7 @@ export function ApercuRcp({ doc, faits, avecBrouillons }: { doc: AdminDocument; 
       gravite: (f.gravite ?? null) as RcpFait['gravite'], cible_type: (f.cible_type ?? null) as RcpFait['cible_type'], cible: f.cible,
       population: (f.population ?? null) as RcpFait['population'], feu: (f.feu ?? null) as RcpFait['feu'],
       frequence: (f.frequence ?? null) as RcpFait['frequence'], portee: f.portee === 'produit' ? 'produit' : 'substance',
+      epingle: !!f.epingle, libelle_ar: f.libelle_ar,
     }))
   const publies = faits.filter(f => f.status === 'publie' && f.reviewed_by)
   const dernier = publies.sort((a, b) => String(b.reviewed_at ?? '').localeCompare(String(a.reviewed_at ?? '')))[0]
@@ -31,8 +32,8 @@ export function ApercuRcp({ doc, faits, avecBrouillons }: { doc: AdminDocument; 
     faits: sortFaits(visibles),
   }
   return (
-    <div style={{ background: '#f1f4f4', border: '1px solid #cbd5e1', borderRadius: 12, padding: '0 16px 12px' }}>
-      <RcpSection rcps={[rcp]} lang="fr" partage={{ titre: doc.nom_commercial, url: 'https://www.dzair-pharma.net/' }} />
+ <div dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang} style={{ background: '#f1f4f4', border: '1px solid #cbd5e1', borderRadius: 12, padding: '0 16px 12px' }}>
+      <RcpSection rcps={[rcp]} lang={lang} partage={{ titre: doc.nom_commercial, url: 'https://www.dzair-pharma.net/' }} />
     </div>
   )
 }

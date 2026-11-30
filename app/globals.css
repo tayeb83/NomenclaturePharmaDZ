@@ -1261,6 +1261,12 @@ a.home-mode-aide:hover { text-decoration: underline; }
 .drug-rcp { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 8px; }
 .drug-rcp > span { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; line-height: 1.6; }
 .drug-rcp > .drug-rcp-doc { background: #12233f; color: #fff; }
+/* Carte RCP : sections repliées (chevron qui tourne à l'ouverture, retourné en arabe) */
+.rcp-section > summary::-webkit-details-marker { display: none; }
+.rcp-section .rcp-chevron { display: inline-block; transition: transform .15s; }
+[dir="rtl"] .rcp-section .rcp-chevron { transform: scaleX(-1); }
+.rcp-section[open] .rcp-chevron { transform: rotate(90deg); }
+.rcp-section > summary:hover { background: #f8fafc; }
 
 /* ── Fiche : sécurité d'emploi (bandeau, onglets collants, barre basse mobile) ── */
 .fs { --fs-top: 70px; }

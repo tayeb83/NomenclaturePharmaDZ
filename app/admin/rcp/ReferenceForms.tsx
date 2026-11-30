@@ -200,6 +200,8 @@ export function FaitForm({ rcp, onAdded }: { rcp: string; onAdded: () => void })
   const [frequence, setFrequence] = useState('frequent')
   const [portee, setPortee] = useState<'substance' | 'produit'>('substance')
   const [contexte, setContexte] = useState('')
+  const [libelleAr, setLibelleAr] = useState('')
+  const [epingle, setEpingle] = useState(false)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -209,8 +211,8 @@ export function FaitForm({ rcp, onAdded }: { rcp: string; onAdded: () => void })
   async function submit() {
     setBusy(true); setMsg('')
     try {
-      await post({ action: 'ajouter_fait', rcp, fait: { type, section, page: Number(page), libelle, gravite, population, feu, frequence, portee, contexte } })
-      setLibelle(''); setContexte(''); setMsg('Ajouté en brouillon.'); onAdded()
+      await post({ action: 'ajouter_fait', rcp, fait: { type, section, page: Number(page), libelle, gravite, population, feu, frequence, portee, contexte, libelle_ar: libelleAr, epingle } })
+      setLibelle(''); setContexte(''); setLibelleAr(''); setEpingle(false); setMsg('Ajouté en brouillon.'); onAdded()
     } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
   }
 
@@ -242,6 +244,10 @@ export function FaitForm({ rcp, onAdded }: { rcp: string; onAdded: () => void })
         )}
         <label style={lbl}>Portée{sel(portee, v => setPortee(v as 'substance' | 'produit'), [['substance', 'Substance (toutes les fiches)'], ['produit', 'Produit (fiches rattachées seulement)']])}</label>
       </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, alignItems: 'end' }}>
+        <label style={lbl}>Libellé en arabe (facultatif)<input style={{ ...input, direction: 'rtl', textAlign: 'right' }} lang="ar" value={libelleAr} maxLength={200} onChange={e => setLibelleAr(e.target.value)} placeholder="الترجمة العربية" /></label>
+        <label style={{ fontSize: 13, paddingBottom: 8 }}><input type="checkbox" checked={epingle} onChange={e => setEpingle(e.target.checked)} /> 📌 Dans « L'essentiel »</label>
+      </div>
       <label style={lbl}>Phrase d'origine (admin seulement, jamais publiée)<input style={input} value={contexte} onChange={e => setContexte(e.target.value)} placeholder="facultatif : aide à la relecture" /></label>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !libelle.trim() || !page} onClick={submit}>Ajouter en brouillon</button>
@@ -263,7 +269,8 @@ type DocIa = { rcp_id: string; nom_commercial: string; laboratoire_anpp: string 
  * Import des faits préparés par une IA externe : 1. copier le prompt (avec le PDF),
  * 2. coller la réponse JSON, aperçu contrôlé, 3. importer en brouillon.
  */
-export function ImportIa({ doc, onImported }: { doc: DocIa; onImported: () => void }) {
+export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?: number; onImported: () => void }) {
+  const [rejeterAuto, setRejeterAuto] = useState(true)
   const [open, setOpen] = useState(false)
   const [texte, setTexte] = useState('')
   const [copie, setCopie] = useState('')
@@ -285,8 +292,8 @@ export function ImportIa({ doc, onImported }: { doc: DocIa; onImported: () => vo
   async function importer() {
     setBusy(true); setMsg('')
     try {
-      const json = await post({ action: 'importer_ia', rcp: doc.rcp_id, json: texte })
-      setMsg(`${json.ajoutes} fait(s) ajouté(s) en brouillon${json.doublons ? `, ${json.doublons} déjà présent(s)` : ''}${json.erreurs?.length ? `, ${json.erreurs.length} écarté(s)` : ''}. Relisez-les ci-dessous avant de publier.`)
+      const json = await post({ action: 'importer_ia', rcp: doc.rcp_id, json: texte, rejeter_auto: nbAuto > 0 && rejeterAuto })
+      setMsg(`${json.ajoutes} fait(s) ajouté(s) en brouillon${json.doublons ? `, ${json.doublons} déjà présent(s)` : ''}${json.erreurs?.length ? `, ${json.erreurs.length} écarté(s)` : ''}${json.rejetes_auto ? `, ${json.rejetes_auto} ancien(s) fait(s) automatique(s) rejeté(s)` : ''}. Relisez-les ci-dessous avant de publier.`)
       setTexte(''); onImported()
     } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
   }
@@ -331,6 +338,11 @@ export function ImportIa({ doc, onImported }: { doc: DocIa; onImported: () => vo
             <strong>3.</strong> Aperçu : <strong style={{ color: '#15803d' }}>{ok.faits.length} fait(s) valide(s)</strong>
             {ok.erreurs.length > 0 && <> · <strong style={{ color: '#b91c1c' }}>{ok.erreurs.length} écarté(s)</strong></>}
           </div>
+          {ok.avertissements.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#b45309' }}>
+              {ok.avertissements.map(e => <li key={e.index}>n° {e.index + 1}{e.libelle ? ` « ${e.libelle.slice(0, 60)} »` : ''} : {e.message}</li>)}
+            </ul>
+          )}
           {ok.erreurs.length > 0 && (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#b91c1c' }}>
               {ok.erreurs.map(e => <li key={e.index}>n° {e.index + 1}{e.libelle ? ` « ${e.libelle.slice(0, 60)} »` : ''} : {e.message}</li>)}
@@ -346,7 +358,8 @@ export function ImportIa({ doc, onImported }: { doc: DocIa; onImported: () => vo
                   <tr key={i} style={{ borderTop: '1px solid #eef2f6', verticalAlign: 'top' }}>
                     <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{TYPE_COURT[f.type]}</td>
                     <td style={{ padding: '6px 8px' }}>
-                      <strong>{f.libelle}</strong>
+                      <strong>{f.epingle ? '📌 ' : ''}{f.libelle}</strong>
+                      {f.libelle_ar && <div dir="rtl" lang="ar" style={{ textAlign: 'right', color: '#0f172a', marginTop: 2 }}>{f.libelle_ar}</div>}
                       {f.contexte && <div style={{ color: '#64748b', fontStyle: 'italic', marginTop: 2 }}>« {f.contexte.slice(0, 160)}{f.contexte.length > 160 ? '…' : ''} »</div>}
                     </td>
                     <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
@@ -360,6 +373,12 @@ export function ImportIa({ doc, onImported }: { doc: DocIa; onImported: () => vo
               </tbody>
             </table>
           </div>
+          {nbAuto > 0 && (
+            <label style={{ fontSize: 13, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 6, padding: '6px 10px' }}>
+              <input type="checkbox" checked={rejeterAuto} onChange={e => setRejeterAuto(e.target.checked)} />{' '}
+              Rejeter les {nbAuto} fait(s) extraits automatiquement de ce RCP (ils doublent souvent ceux de l'IA ; rien n'est supprimé)
+            </label>
+          )}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !ok.faits.length} onClick={importer}>
               Importer {ok.faits.length} fait(s) en brouillon

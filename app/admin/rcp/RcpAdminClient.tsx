@@ -17,7 +17,7 @@ const GRAVITE_LABEL: Record<string, string> = {
   a_prendre_en_compte: 'à prendre en compte', non_precisee: 'non précisée',
 }
 
-type Tables = { liens: boolean; faits: boolean; reference?: boolean }
+type Tables = { liens: boolean; faits: boolean; reference?: boolean; carte?: boolean }
 const FEU_LABEL: Record<string, string> = { vert: '🟢', orange: '🟠', rouge: '🔴' }
 const FREQ_LABEL: Record<string, string> = { tres_frequent: 'très fréquent', frequent: 'fréquent', peu_frequent: 'peu fréquent', rare: 'rare', tres_rare: 'très rare', indeterminee: 'fréquence indéterminée' }
 const sourceLabel = (v: string | null) => SOURCES.find(s => s.v === v)?.label ?? 'Référence'
@@ -52,6 +52,8 @@ export function RcpAdminClient() {
   const [filtre, setFiltre] = useState<'tous' | 'brouillon' | 'publie' | 'rejete'>('tous')
   const [apercu, setApercu] = useState(false)
   const [apercuBrouillons, setApercuBrouillons] = useState(true)
+  const [apercuLang, setApercuLang] = useState<'fr' | 'ar'>('fr')
+  const [editsAr, setEditsAr] = useState<Record<string, string>>({})
 
   useEffect(() => { try { setReviewer(localStorage.getItem('rcp_reviewer') || '') } catch { /* stockage indisponible */ } }, [])
   const saveReviewer = (v: string) => { setReviewer(v); try { localStorage.setItem('rcp_reviewer', v) } catch { /* ignoré */ } }
@@ -67,7 +69,7 @@ export function RcpAdminClient() {
   const loadFaits = useCallback(async (id: string) => {
     const res = await fetch(`/api/admin/rcp?rcp=${id}`)
     const json = await res.json().catch(() => ({}))
-    setFaits(json.faits || []); setEdits({}); setChoix(new Set())
+    setFaits(json.faits || []); setEdits({}); setEditsAr({}); setChoix(new Set())
   }, [])
   useEffect(() => { if (sel) loadFaits(sel) }, [sel, loadFaits])
 
@@ -259,7 +261,7 @@ export function RcpAdminClient() {
                     </div>
                     {tables.reference && (
                       <div style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
-                        <ImportIa key={doc.rcp_id} doc={doc} onImported={() => { load(); loadFaits(doc.rcp_id) }} />
+                        <ImportIa key={doc.rcp_id} doc={doc} nbAuto={faits.filter(f => f.auto && f.status !== 'rejete').length} onImported={() => { load(); loadFaits(doc.rcp_id) }} />
                         <FaitForm rcp={doc.rcp_id} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
                       </div>
                     )}
@@ -273,8 +275,17 @@ export function RcpAdminClient() {
                             <input type="checkbox" checked={apercuBrouillons} onChange={e => setApercuBrouillons(e.target.checked)} /> inclure les brouillons
                           </label>
                         )}
+                        {apercu && (
+                          <span style={{ display: 'inline-flex', gap: 4 }}>
+                            {(['fr', 'ar'] as const).map(l => (
+                              <button key={l} style={btn(apercuLang === l ? '#e0f2fe' : 'white', apercuLang === l ? '#075985' : '#0f172a', apercuLang === l ? '#38bdf8' : '#cbd5e1')} onClick={() => setApercuLang(l)}>
+                                {l === 'fr' ? 'Français' : 'العربية'}
+                              </button>
+                            ))}
+                          </span>
+                        )}
                       </div>
-                      {apercu && <ApercuRcp doc={doc} faits={faits} avecBrouillons={apercuBrouillons} />}
+                      {apercu && <ApercuRcp doc={doc} faits={faits} avecBrouillons={apercuBrouillons} lang={apercuLang} />}
                     </div>
                     {(() => {
                       const shownFaits = faits.filter(f => filtre === 'tous' || f.status === filtre)
@@ -315,6 +326,14 @@ export function RcpAdminClient() {
                               <input type="checkbox" aria-label="Sélectionner ce fait" checked={choix.has(String(f.id))}
                                 onChange={e => { const n = new Set(choix); if (e.target.checked) n.add(String(f.id)); else n.delete(String(f.id)); setChoix(n) }} />
                               <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{STATUS_LABEL[f.status]}</span>
+                              {tables.carte && (
+                                <button title={f.epingle ? 'Retirer de « L\'essentiel »' : 'Mettre dans « L\'essentiel »'} disabled={busy}
+                                  style={{ ...btn(f.epingle ? '#fef3c7' : 'white', f.epingle ? '#92400e' : '#64748b', f.epingle ? '#fcd34d' : '#e2e8f0'), padding: '1px 8px', fontSize: 12 }}
+                                  onClick={() => run({ action: 'fait', id: f.id, epingle: !f.epingle }, f.epingle ? 'Retiré de l\'essentiel.' : 'Épinglé dans l\'essentiel.', () => loadFaits(doc.rcp_id))}>
+                                  📌 {f.epingle ? 'Essentiel' : 'Épingler'}
+                                </button>
+                              )}
+                              {f.auto && <span title="Extrait par un script automatique" style={{ fontSize: 11, background: '#f1f5f9', color: '#64748b', borderRadius: 4, padding: '0 5px' }}>auto</span>}
                               <span style={{ fontSize: 12, color: '#64748b' }}>
                                 {f.type === 'dose' ? `dose · ${f.population ?? ''}`
                                   : f.type === 'contre_indication' ? 'contre-indication'
@@ -343,6 +362,19 @@ export function RcpAdminClient() {
                                 </select>
                               )}
                             </div>
+                            {tables.carte && (() => {
+                              const k = String(f.id)
+                              const ar = editsAr[k] ?? f.libelle_ar ?? ''
+                              return (
+                                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                                  <input dir="rtl" lang="ar" style={{ ...input, flex: '1 1 260px', textAlign: 'right' }} value={ar} maxLength={200} placeholder="الترجمة العربية (facultatif)"
+                                    onChange={e => setEditsAr(x => ({ ...x, [k]: e.target.value }))} aria-label="Libellé en arabe" />
+                                  {ar !== (f.libelle_ar ?? '') && (
+                                    <button style={btn()} disabled={busy} onClick={() => run({ action: 'fait', id: f.id, libelle_ar: ar }, 'Traduction enregistrée.', () => loadFaits(doc.rcp_id))}>Enregistrer</button>
+                                  )}
+                                </div>
+                              )
+                            })()}
                             {f.contexte && <p style={{ margin: '6px 0 0', fontSize: 12, color: '#64748b', fontStyle: 'italic' }}>« {f.contexte} »</p>}
                             {f.reviewed_by && <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#94a3b8' }}>Relu par {f.reviewed_by}{f.reviewed_at ? ` le ${String(f.reviewed_at).slice(0, 10)}` : ''}</p>}
                           </div>

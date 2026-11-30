@@ -42,6 +42,9 @@ export type RcpFait = {
   feu?: Feu | null
   frequence?: Frequence | null
   portee?: Portee
+  /** sql/44 : fait épinglé dans « L'essentiel » ; libellé en arabe (vide : le français s'affiche). */
+  epingle?: boolean
+  libelle_ar?: string | null
   /** Interactions : DCI de la nomenclature correspondant à la cible, si elle existe (lien vers sa page). */
   dci_lien?: string | null
   /** Interactions : classe ATC reconnue pour une cible qui n'est pas une substance de la base. */
@@ -114,7 +117,7 @@ export function sortFaits(faits: RcpFait[]): RcpFait[] {
     if (a.type !== b.type) return TYPE_RANK[a.type] - TYPE_RANK[b.type]
     if (a.type === 'dose') {
       const pa = POPULATION_RANK[a.population ?? 'non_precisee'], pb = POPULATION_RANK[b.population ?? 'non_precisee']
-      return pa - pb || a.libelle.localeCompare(b.libelle, 'fr', { numeric: true })
+      return pa - pb || a.page - b.page || a.id - b.id // ordre du RCP
     }
     if (a.type === 'contre_indication' || a.type === 'conseil' || a.type === 'rein' || a.type === 'conduite') return a.id - b.id // ordre du RCP
     if (a.type === 'grossesse') return Number(estAllaitement(a)) - Number(estAllaitement(b)) || a.id - b.id
@@ -173,10 +176,10 @@ export const RCP_FAITS_SQL = `
 `
 
 /** Faits publiés avec leur relecture et, après sql/43, feu, fréquence et portée. */
-export function faitsSql(ref: boolean): string {
+export function faitsSql(ref: boolean, carte = false): string {
   return RCP_FAITS_SQL.replace(
     'cible, population',
-    `cible, population, reviewed_by, reviewed_at${ref ? ', feu, frequence, portee' : ''}`,
+    `cible, population, reviewed_by, reviewed_at${ref ? ', feu, frequence, portee' : ''}${carte ? ', epingle, libelle_ar' : ''}`,
   )
 }
 
@@ -188,16 +191,18 @@ export type Reglages = { liens: boolean; faits: boolean }
  * Interrupteurs d'urgence (sql/27). Table absente : liens actifs comme avant, faits éteints.
  * `reference` : sql/43 appliqué (RCP de référence, feux, portée).
  */
-export async function fetchReglages(run: QueryFn): Promise<Reglages & { tablesFaits: boolean; reference: boolean }> {
-  const [t] = await run<{ ok: boolean; ref: boolean }>(
+export async function fetchReglages(run: QueryFn): Promise<Reglages & { tablesFaits: boolean; reference: boolean; carte: boolean }> {
+  const [t] = await run<{ ok: boolean; ref: boolean; carte: boolean }>(
     `SELECT to_regclass('public.rcp_reglages') IS NOT NULL AND to_regclass('public.rcp_faits') IS NOT NULL AS ok,
             EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'portee') AS ref`
+                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'portee') AS ref,
+            EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'libelle_ar') AS carte`
   )
-  if (!t?.ok) return { liens: true, faits: false, tablesFaits: false, reference: false }
+  if (!t?.ok) return { liens: true, faits: false, tablesFaits: false, reference: false, carte: false }
   const rows = await run<{ cle: string; actif: boolean }>(`SELECT cle, actif FROM rcp_reglages`)
   const get = (k: string) => rows.find(r => r.cle === k)?.actif ?? true
-  return { liens: get('liens'), faits: get('faits'), tablesFaits: true, reference: !!t.ref }
+  return { liens: get('liens'), faits: get('faits'), tablesFaits: true, reference: !!t.ref, carte: !!t.carte }
 }
 
 /** Clé de substance commune à rcp_dci, dci_monographies… : UPPER(btrim(dci)). */
@@ -207,11 +212,11 @@ type DocRow = Omit<RcpLink, 'faits'> & { faits_masques?: boolean }
 type FaitRow = RcpFait & { rcp_id: string; reviewed_by?: string | null; reviewed_at?: string | Date | null }
 
 /** Ajoute aux documents leurs faits publiés (et la dernière relecture), selon les interrupteurs. */
-async function avecFaits(run: QueryFn, docs: DocRow[], reglages: Reglages & { reference: boolean }): Promise<RcpLink[]> {
+async function avecFaits(run: QueryFn, docs: DocRow[], reglages: Reglages & { reference: boolean; carte: boolean }): Promise<RcpLink[]> {
   const byRcp = new Map<string, FaitRow[]>()
   const showFaits = reglages.faits ? docs.filter(d => !d.faits_masques).map(d => d.rcp_id) : []
   if (showFaits.length) {
-    for (const f of await run<FaitRow>(faitsSql(reglages.reference), [showFaits])) {
+    for (const f of await run<FaitRow>(faitsSql(reglages.reference, reglages.carte), [showFaits])) {
       byRcp.set(f.rcp_id, [...(byRcp.get(f.rcp_id) ?? []), f])
     }
   }
@@ -445,4 +450,74 @@ export async function fetchInteractionsVers(run: QueryFn, dci: string, index: Ma
     out.push({ ...rest, page: Number(r.page), via_classe: via })
   }
   return out.sort((a, b) => a.source_dci.localeCompare(b.source_dci, 'fr') || a.page - b.page).slice(0, 200)
+}
+
+// ─── Carte « l'essentiel + sections repliées » (sql/44) ─────────────────────
+
+/** Libellé dans la langue d'affichage : l'arabe s'il a été traduit, sinon le français. */
+export function libelleDe(f: Pick<RcpFait, 'libelle' | 'libelle_ar'>, lang: 'fr' | 'ar'): string {
+  return lang === 'ar' && f.libelle_ar?.trim() ? f.libelle_ar.trim() : f.libelle
+}
+
+/**
+ * Clé de comparaison : accents, casse et ponctuation ignorés ; « formes sévères d'X »
+ * devient « X sévère » (sans jamais confondre une forme sévère et une forme simple).
+ */
+export function cleLibelle(libelle: string): string {
+  return libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/^\s*formes? (?:severes?|graves?) d['’ ]\s*(.+)$/, '$1 severe')
+    .replace(/\b(?:severe|grave)s?\b/g, 'severe')
+    .replace(/[^a-z0-9<>≤≥]+/g, ' ').trim()
+}
+
+/**
+ * Doublons écartés : même type, même population et même libellé une fois normalisé
+ * (« Hépatite aiguë » cité en 4.3 par deux extractions). Le premier fait, dans l'ordre
+ * de tri, est gardé ; un fait épinglé passe avant son double.
+ */
+export function sansDoublons(faits: RcpFait[]): RcpFait[] {
+  const vus = new Map<string, number>()
+  const out: RcpFait[] = []
+  for (const f of faits) {
+    const k = `${f.type}|${f.population ?? ''}|${cleLibelle(f.libelle)}`
+    const i = vus.get(k)
+    if (i === undefined) { vus.set(k, out.length); out.push(f) }
+    else if (f.epingle && !out[i].epingle) out[i] = f
+  }
+  return out
+}
+
+export type LigneEssentiel = { type: FaitType; faits: RcpFait[] }
+
+const ESSENTIEL_ORDRE: FaitType[] = ['dose', 'contre_indication', 'interaction', 'rein', 'grossesse', 'conduite', 'effet', 'conseil']
+const MAX_ESSENTIEL = 6
+
+/**
+ * Lignes de l'encadré « L'essentiel ». Faits épinglés s'il y en a ; sinon, choix
+ * automatique : doses maximales (ou la première de chaque population), contre-indications,
+ * interactions contre-indiquées ou déconseillées, premier conseil. Une ligne par type.
+ */
+export function lignesEssentiel(faits: RcpFait[]): LigneEssentiel[] {
+  const epingles = faits.filter(f => f.epingle)
+  const choisis: RcpFait[] = []
+  if (epingles.length) {
+    choisis.push(...epingles)
+  } else {
+    const doses = faits.filter(f => f.type === 'dose')
+    const max = doses.filter(f => /\bmax/i.test(f.libelle))
+    const parPop = [...new Map(doses.map(f => [f.population ?? 'non_precisee', f] as const)).values()]
+    choisis.push(...(max.length ? max : parPop).slice(0, 2))
+    choisis.push(...faits.filter(f => f.type === 'contre_indication').slice(0, 3))
+    choisis.push(...faits.filter(f => f.type === 'interaction' && (f.gravite === 'contre_indiquee' || f.gravite === 'deconseillee')).slice(0, 3))
+    choisis.push(...faits.filter(f => f.type === 'conseil').slice(0, 1))
+  }
+  const lignes: LigneEssentiel[] = []
+  for (const type of ESSENTIEL_ORDRE) {
+    const list = choisis.filter(f => f.type === type)
+    if (!list.length) continue
+    // pour les doses, une ligne par fait : une phrase chacune ; ailleurs une ligne par type
+    if (type === 'dose' || type === 'conseil') list.forEach(f => lignes.push({ type, faits: [f] }))
+    else lignes.push({ type, faits: list })
+  }
+  return lignes.slice(0, MAX_ESSENTIEL)
 }
