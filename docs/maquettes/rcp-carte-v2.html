@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maquettes — carte RCP allégée</title>
+<style>
+:root{--navy:#12233f;--blue:#1d4e9e;--blueL:#e4edf7;--brass:#b98425;--brassD:#8a5f12;--teal:#16766f;--tealL:#e2f1ef;--cream:#fbf7ec;--edge:#efe4c8;--ink:#12233f;--muted:#5b6577;--s100:#f1f5f9;--s200:#e2e8f0;--s300:#cbd5e1;--bg:#eef1f3;
+--ok:#166534;--okL:#dcfce7;--okB:#bbf7d0;--warn:#92400e;--warnL:#fef3c7;--warnB:#fde68a;--ko:#991b1b;--koL:#fee2e2;--koB:#fecaca}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header.top{background:var(--navy);color:#fff;padding:18px 24px}header.top h1{margin:0;font-size:20px}header.top p{margin:4px 0 0;color:#cbd5e1;font-size:14px;line-height:1.5}
+.sel{display:flex;gap:8px;flex-wrap:wrap;padding:12px 24px;background:#fff;border-bottom:1px solid var(--s200);position:sticky;top:0;z-index:20}
+.sel button{border:1.5px solid var(--s200);background:#fff;border-radius:10px;padding:8px 13px;font:inherit;font-weight:600;cursor:pointer;font-size:14px}
+.sel button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.sel button.reco::after{content:" ★";color:var(--brass)}
+main{max-width:1220px;margin:0 auto;padding:18px 16px 60px}
+.var{display:none}.var.on{display:block}
+.note{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:14px;line-height:1.6}.note b{color:#78350f}
+.note ul{margin:6px 0 0;padding-left:18px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+@media(max-width:1000px){.pair{grid-template-columns:1fr}}
+.lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;margin:0 0 6px}
+.frame{height:760px;overflow:auto;background:#f1f4f4;border:1px solid var(--s300);border-radius:12px;padding:16px;container-type:inline-size;container-name:f}
+.phone{border:9px solid #1e293b;border-radius:30px;padding:10px}
+/* carte commune */
+.card{background:#fff;border:1px solid #dbe3e8;border-radius:14px;overflow:hidden;box-shadow:0 3px 12px rgba(18,35,63,.06)}
+.src{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;background:var(--cream);border-bottom:1px solid var(--edge);padding:10px 15px;font-size:13px;color:var(--muted)}
+.src b{color:var(--navy);font-size:15px}
+.tag{background:var(--navy);color:#fff;border-radius:6px;padding:1px 8px;font-weight:800;font-size:11.5px;letter-spacing:.04em}
+.src a{margin-inline-start:auto;color:var(--blue);font-weight:800;text-decoration:none}
+/* feux compacts */
+.feux{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px 15px}
+@container f (max-width:560px){.feux{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.feu{border-radius:10px;padding:7px 10px;border:1px solid transparent;min-width:0}
+.feu small{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+.feu small i{width:8px;height:8px;border-radius:99px;display:inline-block}
+.feu b{display:block;font-size:14px;margin-top:2px}
+.feu span{display:block;font-size:12px;opacity:.85;margin-top:1px;line-height:1.35}
+.ok{background:var(--okL);color:var(--ok);border-color:var(--okB)}.ok i{background:#16a34a}
+.wa{background:var(--warnL);color:var(--warn);border-color:var(--warnB)}.wa i{background:#d97706}
+.ko{background:var(--koL);color:var(--ko);border-color:var(--koB)}.ko i{background:#dc2626}
+/* renvoi de page discret */
+.p{font:600 11px ui-monospace,monospace;color:#7b8aa0;text-decoration:none;vertical-align:super;margin-inline-start:3px;white-space:nowrap}
+.p:hover{color:var(--blue);text-decoration:underline}
+.foot{padding:9px 15px;border-top:1px solid #eef2f6;font-size:12px;color:var(--muted);background:#fafbfc;line-height:1.5}
+.more{border:0;background:none;color:var(--brassD);font:inherit;font-weight:700;font-size:13px;cursor:pointer;padding:0}
+/* ===== A : onglets ===== */
+.tabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--s200);overflow-x:auto;scrollbar-width:none}
+.tabs button{border:0;background:none;padding:10px 10px;font:inherit;font-size:14px;font-weight:650;color:var(--muted);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+.tabs button.on{color:var(--navy);border-color:var(--brass)}
+.tabs button em{font-style:normal;font-size:11.5px;background:var(--s100);border-radius:99px;padding:0 6px;margin-left:4px;color:var(--muted)}
+.tabs button em.alert{background:var(--koL);color:var(--ko)}
+.panel{display:none;padding:12px 15px;font-size:14.5px;line-height:1.55}.panel.on{display:block}
+.grp{margin:0 0 10px}.grp h5{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.grp ul{margin:0;padding-left:18px}.grp li{margin:2px 0}
+.inline{display:flex;flex-wrap:wrap;gap:4px 14px}
+.gtitle{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;border-radius:6px;padding:1px 8px;margin:6px 0 4px}
+.g-dec{background:#ffedd5;color:#9a3412}.g-pre{background:#fef9c3;color:#854d0e}.g-pec{background:var(--s100);color:#475569}
+.dci{color:var(--blue);font-weight:650;text-decoration:none}.cls{color:var(--teal);font-weight:650;text-decoration:none}
+.plain{color:var(--ink)}
+/* ===== B : essentiel + accordéons ===== */
+.essentiel{margin:0 15px 12px;background:#f8fafc;border:1px solid var(--s200);border-radius:12px;padding:10px 14px}
+.essentiel h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--navy)}
+.essentiel ul{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:14.5px;line-height:1.45}
+.essentiel li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px}
+.acc{border-top:1px solid #eef2f6}
+.acc summary{list-style:none;cursor:pointer;padding:11px 15px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:14.5px}
+.acc summary::-webkit-details-marker{display:none}
+.acc summary::before{content:"›";font-size:18px;color:var(--muted);transition:transform .15s;width:10px}
+.acc[open] summary::before{transform:rotate(90deg)}
+.acc summary .resume{margin-inline-start:auto;font-weight:500;font-size:12.5px;color:var(--muted);text-align:right}
+.acc .in{padding:0 15px 12px 35px;font-size:14.5px;line-height:1.55}
+.dot{width:9px;height:9px;border-radius:3px;display:inline-block;flex:none}
+table.dose{width:100%;border-collapse:collapse;font-size:14px}
+table.dose td{padding:5px 8px;border-bottom:1px solid #eef2f6;vertical-align:top}
+table.dose td:first-child{color:var(--muted);font-weight:700;width:120px;font-size:12.5px;text-transform:uppercase;letter-spacing:.03em}
+/* ===== C : comptoir 2 colonnes ===== */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:0}
+@container f (max-width:640px){.cols{grid-template-columns:1fr}.cols>div+div{border-inline-start:0!important;border-top:1px solid #eef2f6}}
+.cols>div{padding:12px 15px}.cols>div+div{border-inline-start:1px solid #eef2f6}
+.cols h4{margin:0 0 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);display:flex;align-items:center;gap:7px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;line-height:1.45}
+.kv dt{color:var(--muted);font-weight:700;font-size:12.5px;padding-top:2px}
+.kv dd{margin:0}
+.vig{display:grid;gap:8px;font-size:14px;line-height:1.45}
+.vig .row{display:grid;grid-template-columns:96px 1fr;gap:8px}
+.vig .row>span:first-child{font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 6px;text-align:center;align-self:start}
+.conseil{background:var(--tealL);border-top:1px solid #bfe1dc;padding:11px 15px;display:grid;gap:6px}
+.conseil h4{margin:0;color:var(--teal);font-size:14.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.conseil ul{margin:0;padding-left:18px;font-size:14px;line-height:1.5}
+.wbtn{background:var(--teal);color:#fff;border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:700;text-decoration:none}
+/* ===== commun ===== */
+.fix{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.fix div{background:#fff;border:1px solid var(--s200);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.55}
+.fix h3{margin:0 0 6px;font-size:15px;color:var(--navy)}
+.avant{color:#991b1b;font-size:13px}.apres{color:#166534;font-size:13px}
+</style></head><body>
+<header class="top"><h1>Maquettes — une carte RCP plus légère</h1>
+<p>Données réelles : DOLIPRANE 2,4 % suspension buvable (RCP ANPP), faits de l'IA. Trois façons d'organiser la carte, plus les corrections communes aux trois.</p></header>
+<nav class="sel" id="sel">
+<button data-v="b" class="on reco">B · L'essentiel + sections repliées</button>
+<button data-v="a">A · Onglets</button>
+<button data-v="c">C · Comptoir en 2 colonnes</button>
+<button data-v="x">Corrections communes</button>
+</nav>
+<main>
+
+<!-- ================= B ================= -->
+<section class="var on" id="v-b">
+<div class="note"><b>B · « L'essentiel » puis sections repliées.</b> Un encadré de 4 à 6 lignes répond aux questions du comptoir (combien, à partir de quel âge, quand ne pas donner, quoi surveiller). Tout le reste est replié, avec un résumé sur la ligne fermée (« 15, dont 1 déconseillée »). On lit la carte en 10 secondes ; on ouvre une section si besoin.
+<ul><li>Les lignes de l'encadré sont choisies automatiquement : doses « max », contre-indications, interactions contre-indiquées ou déconseillées, premier conseil. L'admin pourra épingler un fait.</li></ul></div>
+<div class="pair">
+<div><p class="lbl">Bureau</p><div class="frame" id="b-d"></div></div>
+<div><p class="lbl">Mobile</p><div class="frame phone" id="b-m"></div></div>
+</div>
+</section>
+
+<!-- ================= A ================= -->
+<section class="var" id="v-a">
+<div class="note"><b>A · Onglets.</b> Une seule rubrique visible à la fois ; le compteur de chaque onglet dit ce qu'il contient (rouge s'il y a une contre-indication ou une interaction déconseillée). Hauteur de carte constante, rien ne déborde. Défaut : il faut cliquer pour voir les contre-indications.</div>
+<div class="pair">
+<div><p class="lbl">Bureau</p><div class="frame" id="a-d"></div></div>
+<div><p class="lbl">Mobile</p><div class="frame phone" id="a-m"></div></div>
+</div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="var" id="v-c">
+<div class="note"><b>C · Comptoir en 2 colonnes.</b> À gauche « Comment le donner » (doses par âge et poids, rein, foie) ; à droite « Ce qui doit arrêter » (contre-indications, interactions classées par gravité, effets graves). Les conseils en bas. Tout est visible mais rangé ; sur mobile, les colonnes s'empilent. Plus long que B.</div>
+<div class="pair">
+<div><p class="lbl">Bureau</p><div class="frame" id="c-d"></div></div>
+<div><p class="lbl">Mobile</p><div class="frame phone" id="c-m"></div></div>
+</div>
+</section>
+
+<!-- ================= Corrections communes ================= -->
+<section class="var" id="v-x">
+<div class="note"><b>À faire quelle que soit la maquette retenue.</b> Une bonne partie de la surcharge vient des données, pas du dessin.</div>
+<div class="fix">
+<div><h3>1. Nettoyer les anciens faits</h3><p class="avant">Avant : « 0 mg par jour », « 3 ml par jour », « 96 mg par jour »… extraits automatiquement de l'ANPP, mélangés aux faits de l'IA.</p><p class="apres">Après : à l'import IA, une case « Rejeter les faits extraits automatiquement de ce RCP » (cochée par défaut). Et l'action groupée « Rejeter » existe déjà pour le reste.</p></div>
+<div><h3>2. Dédoublonner à l'affichage</h3><p class="avant">Avant : « Hépatite aiguë » deux fois, insuffisance hépatique deux fois.</p><p class="apres">Après : deux libellés identiques une fois normalisés (accents, casse, « formes sévères d' ») ne s'affichent qu'une fois. L'admin signale les doublons probables avant publication.</p></div>
+<div><h3>3. Regrouper les doses par population</h3><p class="avant">Avant : « Enfant » deux fois (groupes par page), 40 pastilles.</p><p class="apres">Après : un tableau Adulte / Enfant / Personne âgée, une ligne par dose, au plus 4 lignes visibles puis « + 3 autres ».</p></div>
+<div><h3>4. Renvois de page discrets</h3><p class="avant">Avant : un bouton encadré « p.4 ↗ » sur chaque ligne.</p><p class="apres">Après : un petit exposant gris <span class="p" style="vertical-align:baseline">p.4</span>, cliquable, à la fin de la ligne ; un seul par groupe de même page.</p></div>
+<div><h3>5. Interactions groupées par gravité</h3><p class="avant">Avant : 15 lignes, chacune avec son badge et sa page.</p><p class="apres">Après : un titre par gravité (Déconseillée, Précaution d'emploi, À prendre en compte) et les substances en liste courte ; « À prendre en compte » replié.</p></div>
+<div><h3>6. Pas de pastilles pour les phrases</h3><p class="avant">Avant : des pastilles de 90 caractères qui débordent du cadre.</p><p class="apres">Après : pastille seulement pour un libellé court (≤ 30 caractères) ; au-delà, une ligne de liste normale.</p></div>
+</div>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const P=n=>`<a class="p" href="#">p.${n}</a>`;
+const src=m=>`<div class="src"><span class="tag">ANPP</span><b>${m?'DOLIPRANE 2,4 %':'RCP officiel : DOLIPRANE 2,4 %'}</b><span>rév. 21/07/2022${m?'':' · PROPHARMAL SPA'}</span><a href="#">PDF ↗</a></div>`;
+const feux=`<div class="feux">
+ <div class="feu ok"><small><i></i>Grossesse</small><b>Possible</b><span>dose et durée minimales</span></div>
+ <div class="feu ok"><small><i></i>Allaitement</small><b>Possible</b><span>court terme, surveiller le bébé</span></div>
+ <div class="feu ok"><small><i></i>Conduite</small><b>Pas d'effet</b></div>
+ <div class="feu wa"><small><i></i>Rein</small><b>ClCr &lt; 50</b><span>espacer les prises</span></div>
+</div>`;
+const foot=`<div class="foot">Relu par TM le 30/11/2026 · source : RCP DOLIPRANE 2,4 %, rcp.anpp.dz. Seul le RCP complet fait foi.</div>`;
+const conseils=m=>`<div class="conseil"><h4><span>💬 Conseils au comptoir</span><a class="wbtn" href="#">${m?'WhatsApp':'Envoyer au patient (WhatsApp)'}</a></h4><ul>
+ <li>Agiter le flacon ~5 s, doser avec la cuillère fournie ${P(2)}</li>
+ <li>Ne pas associer à un autre médicament contenant du paracétamol ${P(3)}</li>
+ <li>Éruption, gonflement, gêne respiratoire : arrêter et consulter ${P(6)}</li>
+ <li>Surdosage suspecté : hôpital immédiatement, même sans symptôme ${P(6)}</li></ul></div>`;
+const doseTable=`<table class="dose">
+ <tr><td>Enfant</td><td>10–15 mg/kg par prise, toutes les 6 h (4 h si besoin), 4 prises max/24 h ${P(1)}</td></tr>
+ <tr><td></td><td>Max/jour : &lt; 6 ans 60 mg/kg · 21–25 kg 1 500 mg · 26–40 kg 2 000 mg ${P(2)}</td></tr>
+ <tr><td></td><td>Suspension 120 mg/5 ml : de 3 ml (5–6 kg) à 20 ml (34–40 kg) par prise, selon le tableau ${P(2)}</td></tr>
+ <tr><td>Adulte</td><td>Usage exceptionnel : 500–1 000 mg/prise ; ≤ 50 kg max 4 g/j ${P(2)}</td></tr>
+ <tr><td>Rein</td><td>ClCr 10–50 : ≥ 6 h entre deux prises · ClCr &lt; 10 : ≥ 8 h ${P(2)}</td></tr>
+ <tr><td>Foie</td><td>Atteinte hépatique : pas de dose max, ≥ 6 h entre les prises ${P(2)}</td></tr>
+</table>`;
+const ci=`Insuffisance hépatique sévère · Hépatite aiguë · Hypersensibilité au paracétamol ou à un excipient ${P(3)} · Intolérance héréditaire au fructose (sorbitol) ${P(4)}`;
+const inter=`<div><span class="gtitle g-dec">Déconseillée</span><div class="inline"><span class="plain">Alcool ${P(3)}</span></div></div>
+<div><span class="gtitle g-pre">Précaution d'emploi</span><div class="inline">
+ <a class="cls" href="#">◆ Antivitamines K</a><a class="cls" href="#">◆ AINS (forte dose, long terme)</a><a class="dci" href="#">● Flucloxacilline</a>
+ <span class="plain">Zidovudine</span><span class="plain">Isoniazide</span><span class="plain">Inducteurs enzymatiques (phénobarbital, carbamazépine, rifampicine, millepertuis…)</span> ${P(4)}</div></div>
+<details style="margin-top:6px"><summary class="more">À prendre en compte (7)</summary><div class="inline" style="margin-top:4px">
+ <a class="dci" href="#">● Acide acétylsalicylique</a><span class="plain">Chloramphénicol</span><span class="plain">Lamotrigine</span><span class="plain">Probénécide</span><span class="plain">Colestyramine</span><span class="plain">Propanthéline</span><span class="plain">Autres produits à sorbitol</span> ${P(4)}</div></details>`;
+const effets=`<div class="grp"><h5>Rares</h5>Réactions cutanées (rash, urticaire) : arrêt définitif ${P(5)}</div>
+<div class="grp"><h5>Très rares</h5>Troubles hématologiques · Réactions allergiques graves (choc, angioœdème) · Bronchospasme · Réactions cutanées sévères ${P(5)}</div>
+<div class="grp"><h5>Fréquence indéterminée</h5>Hépatite cytolytique, insuffisance hépatique aiguë · Acidose pyroglutamique ${P(5)}</div>`;
+
+/* ---------- B ---------- */
+function B(m){return `<div class="card">${src(m)}${feux}
+<div class="essentiel"><h4>L'essentiel</h4><ul>
+ <li><span>💊</span><span>Enfant dès 3 mois : <b>10–15 mg/kg par prise</b>, toutes les 6 h, <b>4 prises max/24 h</b> ${P(1)}</span></li>
+ <li><span>⛔</span><span>Pas en cas d'<b>insuffisance hépatique sévère</b> ou d'<b>hépatite aiguë</b> ; contient du sorbitol (intolérance au fructose) ${P(3)}</span></li>
+ <li><span>⚠️</span><span>Ne pas associer à un <b>autre produit à base de paracétamol</b> ; alcool déconseillé ${P(3)}</span></li>
+ <li><span>🩺</span><span>Rein : ≥ 6 h entre les prises si ClCr 10–50, ≥ 8 h si &lt; 10 ${P(2)}</span></li>
+</ul></div>
+<details class="acc"><summary><span class="dot" style="background:#1d4e9e"></span>Posologie<span class="resume">enfant, adulte, rein, foie</span></summary><div class="in">${doseTable}</div></details>
+<details class="acc"><summary><span class="dot" style="background:#b91c1c"></span>Contre-indications<span class="resume">4</span></summary><div class="in">${ci}</div></details>
+<details class="acc"><summary><span class="dot" style="background:#16766f"></span>Interactions<span class="resume">15, dont 1 déconseillée</span></summary><div class="in">${inter}</div></details>
+<details class="acc"><summary><span class="dot" style="background:#7e22ce"></span>Effets indésirables<span class="resume">${m?'7':'7 · aucun fréquent'}</span></summary><div class="in">${effets}</div></details>
+${conseils(m)}${foot}</div>`}
+
+/* ---------- A ---------- */
+function A(m,id){return `<div class="card">${src(m)}${feux}
+<div class="tabs" data-tabs="${id}">
+ <button class="on" data-t="pos">Posologie<em>6</em></button>
+ <button data-t="ci">Contre-indications<em class="alert">4</em></button>
+ <button data-t="int">Interactions<em class="alert">15</em></button>
+ <button data-t="eff">Effets<em>7</em></button>
+ <button data-t="cons">Conseils<em>4</em></button>
+</div>
+<div class="panel on" data-p="pos">${doseTable}</div>
+<div class="panel" data-p="ci"><ul style="margin:0;padding-left:18px"><li>Insuffisance hépatique sévère</li><li>Hépatite aiguë</li><li>Hypersensibilité au paracétamol ou à un excipient ${P(3)}</li><li>Intolérance héréditaire au fructose (sorbitol) ${P(4)}</li></ul></div>
+<div class="panel" data-p="int">${inter}</div>
+<div class="panel" data-p="eff">${effets}</div>
+<div class="panel" data-p="cons" style="padding:0">${conseils(m)}</div>
+${foot}</div>`}
+
+/* ---------- C ---------- */
+function C(m){return `<div class="card">${src(m)}${feux}
+<div class="cols">
+<div><h4><span class="dot" style="background:#1d4e9e"></span>Comment le donner</h4>
+<dl class="kv">
+ <dt>Enfant</dt><dd>10–15 mg/kg par prise, /6 h (4 h si besoin), 4 prises max ${P(1)}</dd>
+ <dt>Max/jour</dt><dd>&lt; 6 ans 60 mg/kg · 21–25 kg 1,5 g · 26–40 kg 2 g ${P(2)}</dd>
+ <dt>Flacon</dt><dd>3 ml (5–6 kg) à 20 ml (34–40 kg) par prise ${P(2)}</dd>
+ <dt>Adulte</dt><dd>Exceptionnel : 500–1 000 mg/prise ${P(2)}</dd>
+ <dt>Rein</dt><dd>ClCr 10–50 : ≥ 6 h · &lt; 10 : ≥ 8 h ${P(2)}</dd>
+ <dt>Foie</dt><dd>Pas de dose max, ≥ 6 h ${P(2)}</dd>
+</dl></div>
+<div><h4><span class="dot" style="background:#b91c1c"></span>Ce qui doit arrêter</h4>
+<div class="vig">
+ <div class="row"><span class="ko" style="border:1px solid var(--koB)">CONTRE-IND.</span><span>Insuffisance hépatique sévère · Hépatite aiguë · Hypersensibilité · Intolérance au fructose ${P(3)}</span></div>
+ <div class="row"><span class="g-dec">DÉCONSEILLÉ</span><span>Alcool ${P(3)}</span></div>
+ <div class="row"><span class="g-pre">PRÉCAUTION</span><span><a class="cls" href="#">◆ AVK</a> · <a class="cls" href="#">◆ AINS</a> · <a class="dci" href="#">● Flucloxacilline</a> · Zidovudine · Isoniazide · inducteurs enzymatiques ${P(4)}</span></div>
+ <div class="row"><span class="g-pec">À NOTER</span><span><button class="more">7 interactions mineures ›</button></span></div>
+ <div class="row"><span class="ko" style="border:1px solid var(--koB)">EFFET GRAVE</span><span>Allergie grave, réaction cutanée : arrêt définitif ${P(5)}</span></div>
+</div></div>
+</div>
+${conseils(m)}${foot}</div>`}
+
+$('#b-d').innerHTML=B(false);$('#b-m').innerHTML=B(true);
+$('#a-d').innerHTML=A(false,'ad');$('#a-m').innerHTML=A(true,'am');
+$('#c-d').innerHTML=C(false);$('#c-m').innerHTML=C(true);
+// ouvre la 1re section en démo bureau
+$$('#b-d details.acc')[0].open=true;
+$$('[data-tabs]').forEach(t=>t.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const card=t.closest('.card');
+ t.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));card.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.dataset.p===b.dataset.t))}));
+function show(k){$$('.var').forEach(s=>s.classList.toggle('on',s.id==='v-'+k));$$('#sel button').forEach(b=>b.classList.toggle('on',b.dataset.v===k));history.replaceState(null,'','#'+k)}
+$$('#sel button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+if(location.hash)show(location.hash.slice(1));
+</script></body></html>

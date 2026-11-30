@@ -8,6 +8,9 @@ Dans **/admin/rcp**, choisissez un RCP puis **🤖 Préparer les faits avec une 
    Les faits invalides sont listés et écartés.
 4. **Importer en brouillon** : rien n'est publié. Chaque fait se relit avec son lien vers la page du PDF.
    La « citation » est gardée comme phrase d'origine, visible seulement dans l'admin.
+   « libelle_ar » est la traduction arabe (relue comme le reste ; une traduction invalide est ignorée, le fait est gardé),
+   « essentiel » épingle le fait dans l'encadré « L'essentiel » de la carte.
+5. Option cochée par défaut : rejeter les faits extraits automatiquement de ce RCP (scripts), qui doublent souvent ceux de l'IA.
 
 Un ré-import du même JSON n'ajoute pas de doublon (même type, rubrique, population et libellé).
 Il faut avoir appliqué `sql/43_rcp_reference.sql`.
@@ -31,6 +34,8 @@ Extrais des FAITS COURTS, chacun avec sa rubrique et sa page, et réponds UNIQUE
       "libelle": "500 ou 850 mg × 2–3/j",
       "population": "adulte",
       "portee": "substance",
+      "essentiel": true,
+      "libelle_ar": "500 أو 850 ملغ × 2–3 مرات يوميًا",
       "citation": "phrase exacte du RCP d'où vient le fait"
     }
   ]
@@ -43,6 +48,10 @@ CHAMPS (tous les faits) :
 - "libelle" : 140 caractères au plus, reformulé et télégraphique ; ne recopie pas la phrase du RCP
 - "portee" : "substance" (vaut pour tous les produits de la substance) ou "produit" (propre à ce produit : excipients, conservation, sachet, sécabilité, dosage précis)
 - "citation" : la phrase exacte du RCP qui justifie le fait (sert à la relecture, jamais publiée)
+- "libelle_ar" : le même libellé traduit en arabe (arabe standard, termes médicaux usuels au Maghreb), 200 caractères au plus ;
+  garde les chiffres, les unités (mg, ml, kg) et les noms de substances en caractères latins si c'est l'usage. Omets-le en cas de doute.
+- "essentiel" : true pour 3 à 6 faits AU TOTAL, les plus utiles au comptoir (dose maximale, contre-indication majeure,
+  interaction déconseillée, conseil qui évite un accident) ; false ou absent pour les autres.
 
 CHAMPS SELON LE TYPE :
 - dose (4.2) : "population" = adulte | enfant | personne_agee | non_precisee.
@@ -101,6 +110,8 @@ Valeurs illustratives : l'exemple montre la forme attendue, pas le contenu d'un 
       "section": "4.3",
       "page": 2,
       "libelle": "Enfant de moins de 30 mois",
+      "libelle_ar": "الطفل دون 30 شهرًا",
+      "essentiel": true,
       "portee": "substance",
       "citation": "…"
     },

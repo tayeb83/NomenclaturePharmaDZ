@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { getPool, query, queryOne } from './db.ts'
 import type { FaitType } from './rcp-core.ts'
-import { RcpSaisieError, analyserImportIa, cleFaitManuel, validerFait, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
+import { RcpSaisieError, analyserImportIa, cleFaitManuel, libelleAr, validerFait, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
 
 export type AdminReglages = { liens: boolean; faits: boolean }
 
@@ -43,6 +43,11 @@ export type AdminFait = {
   feu: string | null
   frequence: string | null
   portee: string
+  /** sql/44 */
+  epingle: boolean
+  libelle_ar: string | null
+  /** importé par un script d'extraction automatique (clé qui ne commence pas par « manuel| ») */
+  auto: boolean
   status: 'brouillon' | 'publie' | 'rejete'
   reviewed_by: string | null
   reviewed_at: string | null
@@ -51,16 +56,18 @@ export type AdminFait = {
 export const FAIT_STATUSES = ['brouillon', 'publie', 'rejete'] as const
 export type FaitStatus = (typeof FAIT_STATUSES)[number]
 
-export type TablesState = { liens: boolean; faits: boolean; reference: boolean }
+export type TablesState = { liens: boolean; faits: boolean; reference: boolean; carte: boolean }
 
 export async function tablesState(): Promise<TablesState> {
   const row = await queryOne<TablesState>(
     `SELECT to_regclass('public.rcp_documents') IS NOT NULL AS liens,
             to_regclass('public.rcp_faits') IS NOT NULL AND to_regclass('public.rcp_reglages') IS NOT NULL AS faits,
             EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'portee') AS reference`
+                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'portee') AS reference,
+            EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'libelle_ar') AS carte`
   )
-  return row ?? { liens: false, faits: false, reference: false }
+  return row ?? { liens: false, faits: false, reference: false, carte: false }
 }
 
 export async function getReglagesAdmin(): Promise<AdminReglages> {
@@ -104,10 +111,11 @@ export function listDocuments(withFaits: boolean, reference = false): Promise<Ad
   )
 }
 
-export function listFaits(rcpId: string, reference = false): Promise<AdminFait[]> {
+export function listFaits(rcpId: string, reference = false, carte = false): Promise<AdminFait[]> {
   return query<AdminFait>(
     `SELECT id, type, section, page, libelle, gravite, population, cible_type, cible, contexte, status, reviewed_by, reviewed_at,
-            ${reference ? 'feu, frequence, portee' : `NULL AS feu, NULL AS frequence, 'substance' AS portee`}
+            ${reference ? 'feu, frequence, portee' : `NULL AS feu, NULL AS frequence, 'substance' AS portee`},
+            ${carte ? 'epingle, libelle_ar' : 'FALSE AS epingle, NULL AS libelle_ar'}, cle NOT LIKE 'manuel|%' AS auto
      FROM rcp_faits WHERE rcp_id = $1
      ORDER BY CASE type WHEN 'dose' THEN 0 WHEN 'rein' THEN 1 WHEN 'contre_indication' THEN 2 WHEN 'grossesse' THEN 3
                         WHEN 'conduite' THEN 4 WHEN 'interaction' THEN 5 WHEN 'effet' THEN 6 ELSE 7 END, section, page, id`,
@@ -129,7 +137,7 @@ export class AdminError extends Error {}
 /** Corrige le libellé et/ou change le statut d'un fait. Publier exige un relecteur. */
 export async function updateFait(
   id: number,
-  patch: { libelle?: unknown; status?: unknown; reviewed_by?: unknown; feu?: unknown; portee?: unknown },
+  patch: { libelle?: unknown; status?: unknown; reviewed_by?: unknown; feu?: unknown; portee?: unknown; libelle_ar?: unknown; epingle?: unknown },
 ): Promise<void> {
   const sets: string[] = []
   const params: unknown[] = []
@@ -139,6 +147,13 @@ export async function updateFait(
     const lib = cleanLibelle(patch.libelle)
     if (!lib) throw new AdminError('Libellé invalide (1 à 140 caractères).')
     add('libelle = ?', lib)
+  }
+  if (patch.libelle_ar !== undefined) {
+    try { add('libelle_ar = ?', libelleAr(patch.libelle_ar)) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
+  }
+  if (patch.epingle !== undefined) {
+    if (typeof patch.epingle !== 'boolean') throw new AdminError('Épinglage invalide.')
+    add('epingle = ?', patch.epingle)
   }
   if (patch.feu !== undefined) {
     if (patch.feu !== null && !['vert', 'orange', 'rouge'].includes(patch.feu as string)) throw new AdminError('Feu invalide.')
@@ -295,14 +310,21 @@ const INSERT_FAIT_SQL = `
   INSERT INTO rcp_faits (rcp_id, type, section, page, libelle, gravite, cible_type, cible, population, feu, frequence, portee, contexte, cle)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
   ON CONFLICT (rcp_id, cle) DO NOTHING RETURNING id`
-const faitParams = (rcpId: string, f: FaitSaisie) =>
-  [rcpId, f.type, f.section, f.page, f.libelle, f.gravite, f.cible_type, f.cible, f.population, f.feu, f.frequence, f.portee, f.contexte, cleFaitManuel(f)]
+/** Avec sql/44 : traduction arabe et épinglage. */
+const INSERT_FAIT_SQL_CARTE = INSERT_FAIT_SQL
+  .replace('contexte, cle)', 'contexte, cle, libelle_ar, epingle)')
+  .replace('$13, $14)', '$13, $14, $15, $16)')
+const insertFait = (carte: boolean) => (carte ? INSERT_FAIT_SQL_CARTE : INSERT_FAIT_SQL)
+const faitParams = (rcpId: string, f: FaitSaisie, carte = false) => [
+  rcpId, f.type, f.section, f.page, f.libelle, f.gravite, f.cible_type, f.cible, f.population, f.feu, f.frequence, f.portee, f.contexte, cleFaitManuel(f),
+  ...(carte ? [f.libelle_ar, f.epingle] : []),
+]
 
 /** Ajoute un fait saisi à la main, en brouillon : il passe ensuite par la relecture comme les autres. */
-export async function addFait(rcpId: string, input: Record<string, unknown>): Promise<number> {
+export async function addFait(rcpId: string, input: Record<string, unknown>, carte = false): Promise<number> {
   let f
   try { f = validerFait(input) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
-  const rows = await query<{ id: number }>(INSERT_FAIT_SQL, faitParams(rcpId, f)).catch((err: any) => {
+  const rows = await query<{ id: number }>(insertFait(carte), faitParams(rcpId, f, carte)).catch((err: any) => {
     if (err?.code === '23503') throw new AdminError('RCP introuvable.')
     throw err
   })
@@ -310,14 +332,18 @@ export async function addFait(rcpId: string, input: Record<string, unknown>): Pr
   return rows[0].id
 }
 
-export type ImportResultat = { ajoutes: number; doublons: number; erreurs: ImportErreur[] }
+export type ImportResultat = { ajoutes: number; doublons: number; erreurs: ImportErreur[]; avertissements: ImportErreur[]; rejetes_auto: number }
 
 /**
  * Importe en brouillon les faits du JSON produit par une IA externe (voir promptIa).
  * Tout ou rien pour l'écriture ; les faits invalides sont signalés et laissés de côté,
  * ceux déjà présents (même type, rubrique et libellé) sont ignorés.
  */
-export async function importFaitsIa(rcpId: string, texte: unknown): Promise<ImportResultat> {
+export async function importFaitsIa(
+  rcpId: string,
+  texte: unknown,
+  options: { carte?: boolean; rejeterAuto?: boolean } = {},
+): Promise<ImportResultat> {
   if (typeof texte !== 'string' || texte.length > 500_000) throw new AdminError('JSON manquant ou trop long (500 000 caractères au plus).')
   let analyse
   try { analyse = analyserImportIa(texte) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
@@ -327,10 +353,17 @@ export async function importFaitsIa(rcpId: string, texte: unknown): Promise<Impo
     await client.query('BEGIN')
     const doc = await client.query('SELECT 1 FROM rcp_documents WHERE rcp_id = $1', [rcpId])
     if (!doc.rowCount) throw new AdminError('RCP introuvable.')
+    // Les faits extraits automatiquement (scripts) doublent souvent ceux de l'IA : rejetés, jamais supprimés
+    const rejetes_auto = options.rejeterAuto
+      ? (await client.query(
+          `UPDATE rcp_faits SET status = 'rejete', reviewed_at = NOW(), updated_at = NOW()
+           WHERE rcp_id = $1 AND cle NOT LIKE 'manuel|%' AND status <> 'rejete'`, [rcpId])).rowCount ?? 0
+      : 0
     let ajoutes = 0
-    for (const f of analyse.faits) ajoutes += (await client.query(INSERT_FAIT_SQL, faitParams(rcpId, f))).rowCount ?? 0
+    const carte = !!options.carte
+    for (const f of analyse.faits) ajoutes += (await client.query(insertFait(carte), faitParams(rcpId, f, carte))).rowCount ?? 0
     await client.query('COMMIT')
-    return { ajoutes, doublons: analyse.faits.length - ajoutes, erreurs: analyse.erreurs }
+    return { ajoutes, doublons: analyse.faits.length - ajoutes, erreurs: analyse.erreurs, avertissements: analyse.avertissements, rejetes_auto }
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
     throw err

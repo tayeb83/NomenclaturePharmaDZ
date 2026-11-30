@@ -9,8 +9,8 @@ import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isSafeHttpsUrl, precisionDe, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
-import { analyserImportIa, cleFaitManuel, promptIa, validerFait, validerReference } from '../../lib/rcp-reference.ts'
+import { cleLibelle, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isSafeHttpsUrl, libelleDe, lignesEssentiel, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
+import { analyserImportIa, cleFaitManuel, libelleAr, promptIa, validerFait, validerReference } from '../../lib/rcp-reference.ts'
 
 const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
   id: 1, section: '4.6', page: 3, gravite: null, cible_type: null, cible: null, population: null, ...o,
@@ -124,6 +124,63 @@ test('prompt IA : identifie le RCP et donne les valeurs autorisées', () => {
   for (const v of ['contre_indication', 'tres_frequent', 'personne_agee', '"citation"', 'DANS LE FICHIER PDF']) assert.ok(p.includes(v), v)
 })
 
+test('carte : libellé arabe si traduit, sinon français', () => {
+  assert.equal(libelleDe({ libelle: 'Hépatite aiguë', libelle_ar: 'التهاب الكبد الحاد' }, 'ar'), 'التهاب الكبد الحاد')
+  assert.equal(libelleDe({ libelle: 'Hépatite aiguë', libelle_ar: '  ' }, 'ar'), 'Hépatite aiguë')
+  assert.equal(libelleDe({ libelle: 'Hépatite aiguë', libelle_ar: 'التهاب الكبد الحاد' }, 'fr'), 'Hépatite aiguë')
+  assert.equal(libelleAr('  ممنوع  '), 'ممنوع')
+  assert.equal(libelleAr(''), null)
+  assert.throws(() => libelleAr('Hepatite'), /sans lettre arabe/)
+  assert.throws(() => libelleAr('ب'.repeat(201)), /invalide/)
+})
+
+test('carte : doublons écartés (accents, casse, « formes sévères d\' »), le fait épinglé gardé', () => {
+  assert.equal(cleLibelle('Formes sévères d\'insuffisance hépatique'), cleLibelle('Insuffisance hépatique sévère'))
+  assert.notEqual(cleLibelle('Insuffisance hépatique sévère'), cleLibelle('Insuffisance hépatique'))
+  assert.equal(cleLibelle('Insuffisance rénale grave'), cleLibelle('insuffisance renale severe'))
+  const out = sansDoublons([
+    fait({ id: 1, type: 'contre_indication', libelle: 'Hépatite aiguë' }),
+    fait({ id: 2, type: 'contre_indication', libelle: 'hépatite AIGUË.' }),
+    fait({ id: 3, type: 'contre_indication', libelle: 'Insuffisance hépatique' }),
+    fait({ id: 4, type: 'contre_indication', libelle: 'Insuffisance hépatique', epingle: true }),
+    fait({ id: 5, type: 'conseil', libelle: 'Hépatite aiguë' }),  // autre type : gardé
+  ])
+  assert.deepEqual(out.map(f => f.id), [1, 4, 5])
+})
+
+test('carte : « L\'essentiel » automatique, ou les faits épinglés', () => {
+  const faits = [
+    fait({ id: 1, type: 'dose', libelle: '10–15 mg/kg par prise', population: 'enfant' }),
+    fait({ id: 2, type: 'dose', libelle: 'Max 4 prises/24 h', population: 'enfant' }),
+    fait({ id: 3, type: 'dose', libelle: '< 6 ans : max 60 mg/kg/j', population: 'enfant' }),
+    fait({ id: 4, type: 'dose', libelle: '26–40 kg : max 2 000 mg/j', population: 'enfant' }),
+    fait({ id: 5, type: 'contre_indication', libelle: 'Insuffisance hépatique sévère' }),
+    fait({ id: 6, type: 'contre_indication', libelle: 'Hépatite aiguë' }),
+    fait({ id: 7, type: 'interaction', libelle: 'Alcool', gravite: 'deconseillee' }),
+    fait({ id: 8, type: 'interaction', libelle: 'Lamotrigine', gravite: 'a_prendre_en_compte' }),
+    fait({ id: 9, type: 'conseil', libelle: 'Agiter le flacon' }),
+    fait({ id: 10, type: 'conseil', libelle: 'Conserver < 25 °C' }),
+  ]
+  assert.deepEqual(lignesEssentiel(faits).map(l => [l.type, l.faits.map(f => f.id)]), [
+    ['dose', [2]], ['dose', [3]], ['contre_indication', [5, 6]], ['interaction', [7]], ['conseil', [9]],
+  ])
+  const epingles = faits.map(f => (f.id === 1 || f.id === 10 ? { ...f, epingle: true } : f))
+  assert.deepEqual(lignesEssentiel(epingles).map(l => [l.type, l.faits.map(f => f.id)]), [['dose', [1]], ['conseil', [10]]])
+  assert.deepEqual(lignesEssentiel([]), [])
+})
+
+test('import IA : traduction arabe et « essentiel » ; arabe invalide ignoré sans perdre le fait', () => {
+  const a = analyserImportIa(JSON.stringify({ faits: [
+    { type: 'contre_indication', page: 3, libelle: 'Hépatite aiguë', libelle_ar: 'التهاب الكبد الحاد', essentiel: true },
+    { type: 'conseil', page: 2, libelle: 'Agiter le flacon', libelle_ar: 'Agiter' },
+  ] }))
+  assert.deepEqual(a.faits.map(f => [f.libelle_ar, f.epingle]), [['التهاب الكبد الحاد', true], [null, false]])
+  assert.deepEqual(a.erreurs, [])
+  assert.deepEqual(a.avertissements.map(e => e.index), [1])
+  assert.match(promptIa({ nom_commercial: 'X' }), /"libelle_ar"/)
+  assert.match(promptIa({ nom_commercial: 'X' }), /"essentiel" : true pour 3 à 6 faits/)
+})
+
 // ─── Avec la base ────────────────────────────────────────────
 
 const URL_DB = process.env.TEST_DATABASE_URL
@@ -138,7 +195,7 @@ before(async () => {
   if (!URL_DB) return
   process.env.DATABASE_URL = URL_DB
   pool = new pg.Pool({ connectionString: URL_DB })
-  for (const f of ['26_rcp_anpp.sql', '27_rcp_faits.sql', '43_rcp_reference.sql']) {
+  for (const f of ['26_rcp_anpp.sql', '27_rcp_faits.sql', '43_rcp_reference.sql', '44_rcp_carte.sql']) {
     await pool.query(readFileSync(new URL(`../../sql/${f}`, import.meta.url), 'utf8'))
   }
   // sous-ensemble compatible de sql/01 si la base de test ne l'a pas
@@ -260,7 +317,7 @@ test('admin : import IA en brouillon, sans doublon au ré-import', { skip }, asy
     { type: 'conduite', page: 3, libelle: 'Pas d\'effet', feu: 'vert' },
     { type: 'inconnu', page: 1, libelle: 'x' },
   ] })
-  assert.deepEqual(await admin.importFaitsIa(ID(1), json), { ajoutes: 2, doublons: 0, erreurs: [{ index: 2, libelle: 'x', message: 'Type invalide.' }] })
+  assert.deepEqual(await admin.importFaitsIa(ID(1), json), { ajoutes: 2, doublons: 0, erreurs: [{ index: 2, libelle: 'x', message: 'Type invalide.' }], avertissements: [], rejetes_auto: 0 })
   const r2 = await admin.importFaitsIa(ID(1), json)
   assert.deepEqual([r2.ajoutes, r2.doublons], [0, 2])
   const rows = (await pool.query(`SELECT type, status, contexte, feu FROM rcp_faits ORDER BY id`)).rows
@@ -296,6 +353,27 @@ test('admin : identifiant en texte (BIGSERIAL renvoyé par pg) et actions group�
   // publication d'un fait seul avec l'identifiant en texte, comme le bouton « Publier »
   await admin.updateFait(admin.idFait(ids[2].id)!, { status: 'publie', reviewed_by: 'Dr X' })
   assert.equal((await pool.query(`SELECT status FROM rcp_faits WHERE libelle = 'C'`)).rows[0].status, 'publie')
+})
+
+test('admin : import IA avec arabe et épinglage, anciens faits automatiques rejetés', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  await addFait(1, { type: 'dose', libelle: '0 mg par jour' })                       // fait d'un script (clé sans « manuel| »)
+  await addFait(1, { type: 'dose', libelle: '3 ml par jour', status: 'brouillon' })
+  const json = JSON.stringify({ faits: [{ type: 'contre_indication', page: 3, libelle: 'Hépatite aiguë', libelle_ar: 'التهاب الكبد الحاد', essentiel: true }] })
+  const r = await admin.importFaitsIa(ID(1), json, { carte: true, rejeterAuto: true })
+  assert.deepEqual([r.ajoutes, r.rejetes_auto], [1, 2])
+  assert.deepEqual((await pool.query(`SELECT libelle, status, epingle, libelle_ar FROM rcp_faits ORDER BY id`)).rows.map(x => [x.libelle, x.status, x.epingle, x.libelle_ar]), [
+    ['0 mg par jour', 'rejete', false, null], ['3 ml par jour', 'rejete', false, null], ['Hépatite aiguë', 'brouillon', true, 'التهاب الكبد الحاد'],
+  ])
+  const faits = await admin.listFaits(ID(1), true, true)
+  assert.deepEqual(faits.map(f => f.auto), [true, true, false])
+  const id = admin.idFait(faits[2].id)!
+  await admin.updateFait(id, { epingle: false, libelle_ar: 'التهاب كبد حاد' })
+  await assert.rejects(admin.updateFait(id, { libelle_ar: 'texte' }), /sans lettre arabe/)
+  await assert.rejects(admin.updateFait(id, { epingle: 'oui' }), /Épinglage invalide/)
+  await admin.updateFait(id, { status: 'publie', reviewed_by: 'Dr X' })
+  const [doc] = await fetchRcpForFiche(run, 'TST/1', 'C1', 'METFORMINE')
+  assert.deepEqual(doc.faits.map(f => [f.libelle, f.libelle_ar, f.epingle]), [['Hépatite aiguë', 'التهاب كبد حاد', false]])
 })
 
 test('sql/27 rejoué après sql/43 ne restreint pas les types de faits', { skip }, async () => {

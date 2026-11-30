@@ -966,6 +966,18 @@ L'admin fournit un prompt déjà rempli (produit, laboratoire, version, DCI). On
 réponse JSON, l'admin contrôle chaque fait et en montre un aperçu, puis les importe **en brouillon**. Les doublons sont
 ignorés et la relecture reste obligatoire. Le modèle du prompt et un exemple de JSON sont dans `docs/rcp-import-ia.md`.
 
+**Carte « l'essentiel + sections repliées »** (`sql/44_rcp_carte.sql`) : sous les feux, un encadré « L'essentiel ».
+Il reprend les faits épinglés (📌 dans l'admin, ou `"essentiel": true` dans le JSON de l'IA). Sans fait épinglé, il est
+composé automatiquement : doses maximales, contre-indications, interactions contre-indiquées ou déconseillées, premier
+conseil. Posologie (une ligne par fait, groupée par population puis rein), contre-indications, interactions (groupées
+par gravité) et effets indésirables sont repliés, avec un résumé sur la ligne fermée. Les doublons sont écartés, et chaque
+renvoi de page est un petit exposant. Chaque fait peut avoir un **libellé arabe** (`libelle_ar`), saisi dans l'admin ou
+fourni par l'IA, affiché sur le site en arabe ; sans traduction, le libellé français s'affiche.
+
+```bash
+psql "$DATABASE_URL" -f sql/44_rcp_carte.sql
+```
+
 ## Navigation par classe thérapeutique (ATC)
 
 Pages `/classes-therapeutiques` (les 14 groupes anatomiques) et `/classes-therapeutiques/[code]` (drill-down niveau 1 → 5, avec fil d'Ariane, sous-classes et DCI de la nomenclature mappées). Les codes ATC des fiches médicaments sont cliquables vers ces pages.

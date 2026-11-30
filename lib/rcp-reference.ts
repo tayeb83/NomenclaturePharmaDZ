@@ -116,6 +116,9 @@ export type FaitSaisie = {
   cible_type: 'dci' | 'classe' | null
   cible: string | null
   contexte: string | null
+  /** sql/44 : traduction arabe (relue) et fait épinglé dans « L'essentiel ». */
+  libelle_ar: string | null
+  epingle: boolean
 }
 
 /** Contrôle un fait saisi à la main. Il entre toujours en brouillon. */
@@ -145,8 +148,19 @@ export function validerFait(input: Record<string, unknown>): FaitSaisie {
     cible_type: cible_type ? (cible_type === 'classe' ? 'classe' : 'dci') : null,
     cible: cible_type === 'dci' ? cleDci(cible) : cible,
     // « citation » : nom du champ dans le JSON de l'IA (phrase d'origine, admin seulement)
+    libelle_ar: libelleAr(input.libelle_ar),
+    epingle: input.epingle === true || input.essentiel === true,
     contexte: optText(typeof input.contexte === 'string' ? input.contexte : typeof input.citation === 'string' ? input.citation.slice(0, 1000) : input.contexte, 1000, 'Note'),
   }
+}
+
+/** Libellé arabe facultatif : 200 caractères au plus, avec au moins une lettre arabe. */
+export function libelleAr(v: unknown): string | null {
+  if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return null
+  const s = cleanText(v, 200)
+  if (!s) throw new RcpSaisieError('Libellé arabe invalide (200 caractères au plus).')
+  if (!/[\u0600-\u06FF]/.test(s)) throw new RcpSaisieError('Libellé arabe sans lettre arabe.')
+  return s
 }
 
 /** Empreinte stable d'un fait saisi à la main (même rôle que `cle` à l'import). */
@@ -160,7 +174,8 @@ export function cleFaitManuel(f: Pick<FaitSaisie, 'type' | 'section' | 'libelle'
 export const IMPORT_MAX_FAITS = 300
 
 export type ImportErreur = { index: number; libelle: string | null; message: string }
-export type ImportAnalyse = { faits: FaitSaisie[]; erreurs: ImportErreur[] }
+/** erreurs : faits écartés ; avertissements : faits gardés, avec une partie ignorée (traduction arabe invalide). */
+export type ImportAnalyse = { faits: FaitSaisie[]; erreurs: ImportErreur[]; avertissements: ImportErreur[] }
 
 /**
  * Lit la réponse d'une IA : JSON seul, ou entouré de texte ou de ```json … ```.
@@ -186,6 +201,7 @@ export function analyserImportIa(texte: string): ImportAnalyse {
 
   const faits: FaitSaisie[] = []
   const erreurs: ImportErreur[] = []
+  const avertissements: ImportErreur[] = []
   const vues = new Set<string>()
   liste.forEach((item: unknown, index: number) => {
     const libelle = item && typeof item === 'object' && typeof (item as any).libelle === 'string' ? (item as any).libelle : null
@@ -194,7 +210,15 @@ export function analyserImportIa(texte: string): ImportAnalyse {
       return
     }
     try {
-      const f = validerFait(item as Record<string, unknown>)
+      let f: FaitSaisie
+      try {
+        f = validerFait(item as Record<string, unknown>)
+      } catch (e) {
+        // une traduction arabe invalide ne doit pas faire perdre le fait : on la laisse de côté
+        if (!(e instanceof RcpSaisieError) || !e.message.startsWith('Libellé arabe')) throw e
+        f = validerFait({ ...(item as Record<string, unknown>), libelle_ar: null })
+        avertissements.push({ index, libelle, message: `${e.message} Traduction ignorée.` })
+      }
       const cle = cleFaitManuel(f)
       if (vues.has(cle)) erreurs.push({ index, libelle, message: 'Doublon dans le JSON.' })
       else { vues.add(cle); faits.push(f) }
@@ -203,7 +227,7 @@ export function analyserImportIa(texte: string): ImportAnalyse {
       erreurs.push({ index, libelle, message: e.message })
     }
   })
-  return { faits, erreurs }
+  return { faits, erreurs, avertissements }
 }
 
 export type PromptDoc = { nom_commercial: string; laboratoire?: string | null; version_texte?: string | null; dcis?: string[] }
@@ -233,6 +257,8 @@ Extrais des FAITS COURTS, chacun avec sa rubrique et sa page, et réponds UNIQUE
       "libelle": "500 ou 850 mg × 2–3/j",
       "population": "adulte",
       "portee": "substance",
+      "essentiel": true,
+      "libelle_ar": "500 أو 850 ملغ × 2–3 مرات يوميًا",
       "citation": "phrase exacte du RCP d'où vient le fait"
     }
   ]
@@ -245,6 +271,10 @@ CHAMPS (tous les faits) :
 - "libelle" : 140 caractères au plus, reformulé et télégraphique ; ne recopie pas la phrase du RCP
 - "portee" : "substance" (vaut pour tous les produits de la substance) ou "produit" (propre à ce produit : excipients, conservation, sachet, sécabilité, dosage précis)
 - "citation" : la phrase exacte du RCP qui justifie le fait (sert à la relecture, jamais publiée)
+- "libelle_ar" : le même libellé traduit en arabe (arabe standard, termes médicaux usuels au Maghreb), 200 caractères au plus ;
+  garde les chiffres, les unités (mg, ml, kg) et les noms de substances en caractères latins si c'est l'usage. Omets-le en cas de doute.
+- "essentiel" : true pour 3 à 6 faits AU TOTAL, les plus utiles au comptoir (dose maximale, contre-indication majeure,
+  interaction déconseillée, conseil qui évite un accident) ; false ou absent pour les autres.
 
 CHAMPS SELON LE TYPE :
 - dose (4.2) : "population" = adulte | enfant | personne_agee | non_precisee.
