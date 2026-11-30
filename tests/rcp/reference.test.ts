@@ -272,6 +272,32 @@ test('admin : import IA en brouillon, sans doublon au ré-import', { skip }, asy
   await assert.rejects(admin.importFaitsIa(ID(1), '{"faits":[{"type":"x"}]}'), /Aucun fait valide/)
 })
 
+test('admin : identifiant en texte (BIGSERIAL renvoyé par pg) et actions groupées sur un seul RCP', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  assert.equal(admin.idFait('42'), 42)
+  assert.equal(admin.idFait(42), 42)
+  for (const bad of ['4.2', '-1', '0', 'abc', '', null, 1.5]) assert.equal(admin.idFait(bad), null, String(bad))
+
+  await pool.query(`INSERT INTO rcp_documents (rcp_id, nom_commercial, pdf_url) VALUES ($1, 'AUTRE', $2)`, [ID(5), PORTAL(5)])
+  for (const [n, lib] of [[1, 'A'], [1, 'B'], [1, 'C'], [5, 'D']] as const) await addFait(n, { type: 'conseil', libelle: lib, status: 'brouillon' })
+  const ids = (await pool.query(`SELECT id, libelle FROM rcp_faits ORDER BY libelle`)).rows
+  const [a, b, , d] = ids.map(r => r.id)  // texte, comme dans l'admin
+  assert.equal(typeof a, 'string')
+
+  await assert.rejects(admin.updateFaitsMasse(ID(1), [a, b], 'publie', ' '), /relecteur/)
+  await assert.rejects(admin.updateFaitsMasse(ID(1), [], 'publie', 'Dr X'), /Sélection invalide/)
+  await assert.rejects(admin.updateFaitsMasse(ID(1), ['x'], 'publie', 'Dr X'), /Sélection invalide/)
+  await assert.rejects(admin.updateFaitsMasse(ID(1), [a], 'nimporte', 'Dr X'), /Statut invalide/)
+  // le fait D appartient à un autre RCP : il n'est pas touché
+  assert.equal(await admin.updateFaitsMasse(ID(1), [a, b, d], 'publie', 'Dr X'), 2)
+  assert.equal(await admin.updateFaitsMasse(ID(1), [b], 'brouillon', ''), 1)
+  assert.deepEqual((await pool.query(`SELECT libelle, status, reviewed_by FROM rcp_faits ORDER BY libelle`)).rows.map(r => `${r.libelle}:${r.status}:${r.reviewed_by}`),
+    ['A:publie:Dr X', 'B:brouillon:null', 'C:brouillon:null', 'D:brouillon:null'])
+  // publication d'un fait seul avec l'identifiant en texte, comme le bouton « Publier »
+  await admin.updateFait(admin.idFait(ids[2].id)!, { status: 'publie', reviewed_by: 'Dr X' })
+  assert.equal((await pool.query(`SELECT status FROM rcp_faits WHERE libelle = 'C'`)).rows[0].status, 'publie')
+})
+
 test('sql/27 rejoué après sql/43 ne restreint pas les types de faits', { skip }, async () => {
   await addFait(1, { type: 'conseil', libelle: 'Au repas' })
   await pool.query(readFileSync(new URL('../../sql/27_rcp_faits.sql', import.meta.url), 'utf8'))

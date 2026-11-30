@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { checkAdminAuth } from '@/lib/admin-auth'
 import { RCP_TAG } from '@/lib/rcp'
 import {
-  AdminError, addFait, createReference, importFaitsIa, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
+  AdminError, addFait, createReference, idFait, importFaitsIa, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
   searchDcis, setDocumentFlags, setLaboratoireFlags, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
 
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions (corps JSON { action, … }) : reglage, fait, publier_brouillons,
- * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia. Chaque écriture vide le cache des fiches.
+ * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia, faits_masse. Chaque écriture vide le cache des fiches.
  */
 export async function POST(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
@@ -56,9 +56,16 @@ export async function POST(request: NextRequest) {
         if (!['liens', 'faits'].includes(body.cle) || typeof body.actif !== 'boolean') throw new AdminError('Paramètres invalides.')
         await setReglage(body.cle, body.actif)
         break
-      case 'fait':
-        if (!Number.isInteger(body.id)) throw new AdminError('Identifiant invalide.')
-        await updateFait(body.id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by, feu: body.feu, portee: body.portee })
+      case 'fait': {
+        // pg renvoie les identifiants BIGSERIAL en texte : « 42 » est accepté comme 42
+        const id = idFait(body.id)
+        if (id === null) throw new AdminError('Identifiant invalide.')
+        await updateFait(id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by, feu: body.feu, portee: body.portee })
+        break
+      }
+      case 'faits_masse':
+        if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
+        result = { modifies: await updateFaitsMasse(body.rcp, body.ids, body.status, body.reviewed_by) }
         break
       case 'creer_reference':
         if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
 import { FaitForm, ImportIa, ReferenceForm, SOURCES } from './ReferenceForms'
+import { ApercuRcp } from './ApercuRcp'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
 const input: React.CSSProperties = { border: '1px solid #cbd5e1', borderRadius: 6, padding: '7px 10px', fontSize: 13.5, fontFamily: 'inherit', minWidth: 0 }
@@ -47,6 +48,10 @@ export function RcpAdminClient() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [showRef, setShowRef] = useState(false)
+  const [choix, setChoix] = useState<Set<string>>(new Set())
+  const [filtre, setFiltre] = useState<'tous' | 'brouillon' | 'publie' | 'rejete'>('tous')
+  const [apercu, setApercu] = useState(false)
+  const [apercuBrouillons, setApercuBrouillons] = useState(true)
 
   useEffect(() => { try { setReviewer(localStorage.getItem('rcp_reviewer') || '') } catch { /* stockage indisponible */ } }, [])
   const saveReviewer = (v: string) => { setReviewer(v); try { localStorage.setItem('rcp_reviewer', v) } catch { /* ignoré */ } }
@@ -62,7 +67,7 @@ export function RcpAdminClient() {
   const loadFaits = useCallback(async (id: string) => {
     const res = await fetch(`/api/admin/rcp?rcp=${id}`)
     const json = await res.json().catch(() => ({}))
-    setFaits(json.faits || []); setEdits({})
+    setFaits(json.faits || []); setEdits({}); setChoix(new Set())
   }, [])
   useEffect(() => { if (sel) loadFaits(sel) }, [sel, loadFaits])
 
@@ -70,7 +75,9 @@ export function RcpAdminClient() {
     setBusy(true); setMsg('')
     try {
       const json = await api(body)
-      setMsg(typeof json.publies === 'number' ? `${json.publies} fait(s) publié(s).` : typeof json.documents === 'number' ? `${json.documents} document(s) modifié(s).` : ok)
+      setMsg(typeof json.publies === 'number' ? `${json.publies} fait(s) publié(s).`
+        : typeof json.modifies === 'number' ? `${json.modifies} fait(s) ${ok}`
+        : typeof json.documents === 'number' ? `${json.documents} document(s) modifié(s).` : ok)
       await load(); if (then) await then()
     } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
   }
@@ -128,7 +135,13 @@ export function RcpAdminClient() {
           Appliquez <code>sql/43_rcp_reference.sql</code> pour déposer des RCP de référence (ANSM, EMA…) et saisir feux, effets et conseils.
         </div>
       )}
-      {msg && <div style={{ background: '#e0f2fe', borderRadius: 8, padding: '8px 12px', fontSize: 13 }}>{msg}</div>}
+      {msg && (
+        // collant : visible même en bas d'une longue liste de faits
+        <div role="status" style={{ position: 'sticky', top: 8, zIndex: 30, background: '#e0f2fe', border: '1px solid #7dd3fc', borderRadius: 8, padding: '8px 12px', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 10, boxShadow: '0 4px 12px rgba(15,23,42,.12)' }}>
+          <span>{msg}</span>
+          <button onClick={() => setMsg('')} style={{ border: 0, background: 'none', cursor: 'pointer', fontSize: 15 }} aria-label="Fermer">×</button>
+        </div>
+      )}
 
       {tables?.reference && (
         <section style={box}>
@@ -250,16 +263,57 @@ export function RcpAdminClient() {
                         <FaitForm rcp={doc.rcp_id} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
                       </div>
                     )}
+                    <div style={{ marginBottom: 12, display: 'grid', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <button style={btn(apercu ? '#0f172a' : 'white', apercu ? 'white' : '#0f172a', '#0f172a')} onClick={() => setApercu(!apercu)}>
+                          👁 {apercu ? 'Masquer l\'aperçu' : 'Aperçu public'}
+                        </button>
+                        {apercu && (
+                          <label style={{ fontSize: 13 }}>
+                            <input type="checkbox" checked={apercuBrouillons} onChange={e => setApercuBrouillons(e.target.checked)} /> inclure les brouillons
+                          </label>
+                        )}
+                      </div>
+                      {apercu && <ApercuRcp doc={doc} faits={faits} avecBrouillons={apercuBrouillons} />}
+                    </div>
+                    {(() => {
+                      const shownFaits = faits.filter(f => filtre === 'tous' || f.status === filtre)
+                      const ids = shownFaits.map(f => String(f.id))
+                      const tous = ids.length > 0 && ids.every(id => choix.has(id))
+                      const sel = [...choix]
+                      const masse = (status: 'publie' | 'rejete' | 'brouillon', ok: string) =>
+                        run({ action: 'faits_masse', rcp: doc.rcp_id, ids: sel, status, reviewed_by: reviewer }, ok, () => loadFaits(doc.rcp_id))
+                      const n = (st: string) => faits.filter(f => f.status === st).length
+                      return (
+                        <div style={{ position: 'sticky', top: msg ? 56 : 8, zIndex: 20, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', marginBottom: 10, display: 'grid', gap: 8 }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {([['tous', `Tous (${faits.length})`], ['brouillon', `📝 Brouillons (${n('brouillon')})`], ['publie', `✅ Publiés (${n('publie')})`], ['rejete', `🚫 Rejetés (${n('rejete')})`]] as const).map(([k, l]) => (
+                              <button key={k} style={btn(filtre === k ? '#e0f2fe' : 'white', filtre === k ? '#075985' : '#0f172a', filtre === k ? '#38bdf8' : '#cbd5e1')} onClick={() => { setFiltre(k); setChoix(new Set()) }}>{l}</button>
+                            ))}
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
+                            <label><input type="checkbox" checked={tous} onChange={e => setChoix(e.target.checked ? new Set(ids) : new Set())} /> Tout sélectionner ({ids.length})</label>
+                            <strong>{sel.length} sélectionné(s)</strong>
+                            <button style={btn('#16a34a', 'white', '#16a34a')} disabled={busy || !sel.length || !reviewer.trim()} onClick={() => masse('publie', 'publié(s).')}>Publier la sélection</button>
+                            <button style={btn('white', '#991b1b', '#fca5a5')} disabled={busy || !sel.length} onClick={() => masse('rejete', 'rejeté(s).')}>Rejeter</button>
+                            <button style={btn()} disabled={busy || !sel.length} onClick={() => masse('brouillon', 'remis en brouillon.')}>Remettre en brouillon</button>
+                            {!reviewer.trim() && <span style={{ color: '#b45309' }}>Renseignez le relecteur pour publier.</span>}
+                          </div>
+                        </div>
+                      )
+                    })()}
                     <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 10px' }}>
                       Vérifiez chaque fait dans le PDF (lien « p.N ») avant de publier. Le contexte en italique est la phrase d'origine : il n'est jamais affiché au public.
                     </p>
                     <div style={{ display: 'grid', gap: 8 }}>
                       {faits.length === 0 && <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>Aucun fait pour ce RCP. Lancez <code>extract_rcp_faits.py</code> puis <code>import_rcp_faits.py</code>.</p>}
-                      {faits.map(f => {
+                      {faits.filter(f => filtre === 'tous' || f.status === filtre).map(f => {
                         const val = edits[f.id] ?? f.libelle
                         return (
-                          <div key={f.id} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, background: f.status === 'rejete' ? '#f8fafc' : 'white' }}>
+                          <div key={f.id} style={{ border: `1px solid ${choix.has(String(f.id)) ? '#38bdf8' : '#e2e8f0'}`, borderRadius: 8, padding: 10, background: choix.has(String(f.id)) ? '#f0f9ff' : f.status === 'rejete' ? '#f8fafc' : 'white' }}>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                              <input type="checkbox" aria-label="Sélectionner ce fait" checked={choix.has(String(f.id))}
+                                onChange={e => { const n = new Set(choix); if (e.target.checked) n.add(String(f.id)); else n.delete(String(f.id)); setChoix(n) }} />
                               <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{STATUS_LABEL[f.status]}</span>
                               <span style={{ fontSize: 12, color: '#64748b' }}>
                                 {f.type === 'dose' ? `dose · ${f.population ?? ''}`

@@ -166,6 +166,32 @@ export async function updateFait(
   if (!res.length) throw new AdminError('Fait introuvable.')
 }
 
+/**
+ * Identifiant d'un fait : pg renvoie les BIGSERIAL en texte (« 42 »), le navigateur
+ * les renvoie tels quels. Accepte un entier ou une chaîne de chiffres.
+ */
+export function idFait(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,15}$/.test(v) ? Number(v) : NaN
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+/** Change d'un coup le statut de faits choisis d'un même RCP. Publier exige un relecteur. Renvoie le nombre modifié. */
+export async function updateFaitsMasse(rcpId: string, ids: unknown, status: unknown, reviewer: unknown): Promise<number> {
+  const list = Array.isArray(ids) ? ids.map(idFait) : []
+  if (!list.length || list.length > 500 || list.some(x => x === null)) throw new AdminError('Sélection invalide (1 à 500 faits).')
+  if (!FAIT_STATUSES.includes(status as FaitStatus)) throw new AdminError('Statut invalide.')
+  const name = typeof reviewer === 'string' ? reviewer.trim() : ''
+  if (status === 'publie' && !name) throw new AdminError('Publication impossible sans relecteur.')
+  const rows = status === 'brouillon'
+    ? await query(
+        `UPDATE rcp_faits SET status = 'brouillon', reviewed_by = NULL, reviewed_at = NULL, updated_at = NOW()
+         WHERE rcp_id = $1 AND id = ANY($2::bigint[]) RETURNING id`, [rcpId, list])
+    : await query(
+        `UPDATE rcp_faits SET status = $3, reviewed_by = $4, reviewed_at = NOW(), updated_at = NOW()
+         WHERE rcp_id = $1 AND id = ANY($2::bigint[]) RETURNING id`, [rcpId, list, status, name || null])
+  return rows.length
+}
+
 /** Publie d'un coup tous les brouillons d'un RCP, après relecture. Renvoie le nombre de faits publiés. */
 export async function publishDrafts(rcpId: string, reviewer: unknown): Promise<number> {
   const name = typeof reviewer === 'string' ? reviewer.trim() : ''
