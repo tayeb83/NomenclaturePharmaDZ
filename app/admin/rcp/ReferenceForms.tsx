@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SECTION_PAR_TYPE, analyserImportIa, promptIa, type ImportAnalyse } from '@/lib/rcp-reference'
 import type { FaitType } from '@/lib/rcp-core'
 
@@ -31,44 +31,148 @@ async function post(body: Record<string, unknown>) {
 
 type Fiche = { n_enreg: string; code: string; nom_marque: string; forme: string | null; dosage: string | null; labo: string | null; dci: string }
 
+export type Cible = 'medicament' | 'substance'
+
+/** Recherche en direct dans l'API admin (attente de 200 ms entre deux frappes). */
+function useRecherche<T>(param: 'dcis' | 'medicaments', q: string): T[] {
+  const [res, setRes] = useState<T[]>([])
+  useEffect(() => {
+    const t = q.trim()
+    if (t.length < 2) { setRes([]); return }
+    const ctl = new AbortController()
+    const h = setTimeout(() => {
+      fetch(`/api/admin/rcp?${param}=${encodeURIComponent(t)}`, { signal: ctl.signal })
+        .then(r => r.json()).then(j => setRes(j[param] || [])).catch(() => {})
+    }, 200)
+    return () => { clearTimeout(h); ctl.abort() }
+  }, [param, q])
+  return res
+}
+
+const cleFiche = (f: { n_enreg: string; code: string }) => `${f.n_enreg}|${f.code}`
+const suggestBox: React.CSSProperties = { border: '1px solid #e2e8f0', borderRadius: 6, maxHeight: 220, overflowY: 'auto', background: 'white', textTransform: 'none', letterSpacing: 0, fontWeight: 500 }
+const suggestBtn: React.CSSProperties = { display: 'block', width: '100%', textAlign: 'left', border: 0, borderBottom: '1px solid #f1f5f9', background: 'white', padding: '6px 9px', cursor: 'pointer', fontSize: 13, fontFamily: 'inherit' }
+
+/** Médicaments choisis (fiches de la nomenclature) et recherche par nom commercial, DCI ou numéro d'enregistrement. */
+export function MedicamentPicker({ value, onChange }: { value: Fiche[]; onChange: (v: Fiche[]) => void }) {
+  const [q, setQ] = useState('')
+  const res = useRecherche<Fiche>('medicaments', q)
+  const pris = new Set(value.map(cleFiche))
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      {value.length > 0 && (
+        <div style={{ display: 'grid', gap: 4 }}>
+          {value.map(f => (
+            <div key={cleFiche(f)} style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#e0f2fe', border: '1px solid #bae6fd', borderRadius: 8, padding: '4px 8px', fontSize: 13, textTransform: 'none', letterSpacing: 0, fontWeight: 500, color: '#0f172a' }}>
+              <span>💊 <strong>{f.nom_marque || '(hors nomenclature)'}</strong> <span style={{ color: '#475569' }}>{[f.forme, f.dosage, f.labo, f.dci].filter(Boolean).join(' · ')} · {f.n_enreg}{f.code ? ` · ${f.code}` : ''}</span></span>
+              <button onClick={() => onChange(value.filter(x => cleFiche(x) !== cleFiche(f)))} aria-label={`Retirer ${f.nom_marque}`}
+                style={{ marginLeft: 'auto', border: 0, background: 'none', cursor: 'pointer', color: '#075985', fontSize: 16 }}>×</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <input style={{ ...input, textTransform: 'none' }} value={q} onChange={e => setQ(e.target.value)} placeholder="Nom commercial, DCI ou n° d'enregistrement…" />
+      {res.length > 0 && (
+        <div style={suggestBox}>
+          {res.map(f => (
+            <button key={cleFiche(f)} disabled={pris.has(cleFiche(f))} onClick={() => { onChange([...value, f]); setQ('') }}
+              style={{ ...suggestBtn, opacity: pris.has(cleFiche(f)) ? .45 : 1 }}>
+              <strong>{f.nom_marque}</strong> <span style={{ color: '#64748b' }}>{[f.forme, f.dosage, f.labo].filter(Boolean).join(' · ')}</span>
+              <span style={{ display: 'block', color: '#94a3b8', fontSize: 12 }}>{f.dci} · {f.n_enreg}{f.code ? ` · ${f.code}` : ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Substances choisies (DCI de la nomenclature) et recherche. */
+export function DciPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [q, setQ] = useState('')
+  const res = useRecherche<{ dci: string; n: number }>('dcis', q)
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      {value.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {value.map(d => (
+            <span key={d} style={{ ...pill(true), cursor: 'default' }}>🧪 {d} <button onClick={() => onChange(value.filter(x => x !== d))} style={{ border: 0, background: 'none', cursor: 'pointer', color: '#075985' }} aria-label={`Retirer ${d}`}>×</button></span>
+          ))}
+        </div>
+      )}
+      <input style={{ ...input, textTransform: 'none' }} value={q} onChange={e => setQ(e.target.value)} placeholder="metformine…" />
+      {res.length > 0 && (
+        <div style={suggestBox}>
+          {res.map(s => (
+            <button key={s.dci} disabled={value.includes(s.dci)} onClick={() => { onChange([...value, s.dci]); setQ('') }} style={{ ...suggestBtn, opacity: value.includes(s.dci) ? .45 : 1 }}>
+              {s.dci} <span style={{ color: '#94a3b8' }}>· {s.n} fiche(s)</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <span style={{ fontSize: 12, color: '#64748b', textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>
+        Ajoutez les sels utilisés dans la nomenclature (ex. METFORMINE et METFORMINE CHLORHYDRATE).
+      </span>
+    </div>
+  )
+}
+
+/** Texte d'aide : neutralise le style des intitulés (majuscules, gras) quand il est placé dans un libellé. */
+const aide: React.CSSProperties = { fontSize: 12, color: '#64748b', textTransform: 'none', letterSpacing: 0, fontWeight: 400 }
+
+/** « Rattacher à » : un ou plusieurs médicaments, ou une substance entière. */
+function CibleChoix({ cible, setCible, fiches, setFiches, dcis, setDcis, substanceInterdite }: {
+  cible: Cible; setCible: (c: Cible) => void
+  fiches: Fiche[]; setFiches: (v: Fiche[]) => void
+  dcis: string[]; setDcis: (v: string[]) => void
+  substanceInterdite?: string
+}) {
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button type="button" style={pill(cible === 'medicament')} onClick={() => setCible('medicament')}>💊 Un ou des médicaments</button>
+        <button type="button" style={pill(cible === 'substance')} disabled={!!substanceInterdite} title={substanceInterdite} onClick={() => setCible('substance')}>🧪 Une substance (toutes ses fiches)</button>
+      </div>
+      {cible === 'medicament' ? (
+        <>
+          <MedicamentPicker value={fiches} onChange={setFiches} />
+          <span style={aide}>Affiché seulement sur ces fiches, faits « produit » compris (excipients, conservation…).</span>
+        </>
+      ) : (
+        <>
+          <DciPicker value={dcis} onChange={setDcis} />
+          <span style={aide}>
+            Affiché sur chaque fiche de la substance qui n'a pas de RCP ANPP, avec la mention « RCP d'un autre produit ». Les faits « produit » n'y apparaissent pas.
+          </span>
+        </>
+      )}
+      {substanceInterdite && <span style={{ ...aide, color: '#b45309' }}>{substanceInterdite}</span>}
+    </div>
+  )
+}
+
 /**
- * « Ajouter un RCP de référence » : substance(s), produit de référence, source,
- * PDF (déposé ou adresse officielle), portée (toute la DCI ou certaines fiches).
+ * « Ajouter un RCP de référence » : rattaché à un médicament ou à une substance, produit
+ * de référence, source, PDF (déposé ou adresse officielle).
  */
 export function ReferenceForm({ auteur, setAuteur, onCreated }: { auteur: string; setAuteur: (v: string) => void; onCreated: (id: string) => void }) {
+  const [cible, setCible] = useState<Cible>('medicament')
+  const [fiches, setFiches] = useState<Fiche[]>([])
   const [dcis, setDcis] = useState<string[]>([])
-  const [q, setQ] = useState('')
-  const [suggest, setSuggest] = useState<{ dci: string; n: number }[]>([])
   const [nom, setNom] = useState('')
   const [labo, setLabo] = useState('')
   const [source, setSource] = useState<string>('ansm')
   const [sourceUrl, setSourceUrl] = useState('')
   const [version, setVersion] = useState('')
   const [pdfUrl, setPdfUrl] = useState('')
-  const [portee, setPortee] = useState<'dci' | 'fiches'>('dci')
-  const [fiches, setFiches] = useState<Fiche[]>([])
-  const [choix, setChoix] = useState<Set<string>>(new Set())
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    const t = q.trim()
-    if (t.length < 2) { setSuggest([]); return }
-    const ctl = new AbortController()
-    const h = setTimeout(() => {
-      fetch(`/api/admin/rcp?dcis=${encodeURIComponent(t)}`, { signal: ctl.signal })
-        .then(r => r.json()).then(j => setSuggest(j.dcis || [])).catch(() => {})
-    }, 200)
-    return () => { clearTimeout(h); ctl.abort() }
-  }, [q])
-
-  useEffect(() => {
-    if (!dcis.length) { setFiches([]); return }
-    fetch(`/api/admin/rcp?fiches=${encodeURIComponent(dcis.join('|'))}`).then(r => r.json()).then(j => setFiches(j.fiches || [])).catch(() => setFiches([]))
-  }, [dcis])
-
-  const cle = (f: Fiche) => `${f.n_enreg}|${f.code}`
-  const nbFiches = useMemo(() => fiches.length, [fiches])
+  // un médicament choisi propose son nom et son laboratoire comme produit de référence
+  const choisirFiches = (v: Fiche[]) => {
+    if (!fiches.length && v.length && !nom.trim()) { setNom([v[0].nom_marque, v[0].dosage, v[0].forme].filter(Boolean).join(' ')); if (!labo.trim() && v[0].labo) setLabo(v[0].labo) }
+    setFiches(v)
+  }
 
   async function upload(file: File) {
     setBusy(true); setMsg('')
@@ -87,41 +191,28 @@ export function ReferenceForm({ auteur, setAuteur, onCreated }: { auteur: string
     setBusy(true); setMsg('')
     try {
       const json = await post({
-        action: 'creer_reference', dcis, nom_commercial: nom, laboratoire: labo, source_type: source, source_url: sourceUrl,
+        action: 'creer_reference', nom_commercial: nom, laboratoire: labo, source_type: source, source_url: sourceUrl,
         version_texte: version, pdf_url: pdfUrl, depose_par: auteur,
-        fiches: portee === 'fiches' ? fiches.filter(f => choix.has(cle(f))).map(f => ({ n_enreg: f.n_enreg, code: f.code })) : [],
+        dcis: cible === 'substance' ? dcis : [],
+        fiches: cible === 'medicament' ? fiches.map(f => ({ n_enreg: f.n_enreg, code: f.code })) : [],
       })
-      setMsg('RCP de référence créé : ajoutez ses faits, puis relisez et publiez.')
-      setDcis([]); setNom(''); setLabo(''); setSourceUrl(''); setVersion(''); setPdfUrl(''); setChoix(new Set()); setPortee('dci')
+      setMsg('RCP créé : ajoutez ses faits, puis relisez et publiez.')
+      setDcis([]); setFiches([]); setNom(''); setLabo(''); setSourceUrl(''); setVersion(''); setPdfUrl('')
       onCreated(json.rcp)
     } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
   }
 
-  const pret = dcis.length > 0 && nom.trim().length >= 2 && /^https:\/\//.test(pdfUrl) && auteur.trim() && (portee === 'dci' || choix.size > 0)
+  const cibleOk = cible === 'medicament' ? fiches.length > 0 : dcis.length > 0
+  const pret = cibleOk && nom.trim().length >= 2 && /^https:\/\//.test(pdfUrl) && auteur.trim()
 
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-        <div style={lbl}>
-          Substance(s) de la nomenclature
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {dcis.map(d => (
-              <span key={d} style={{ ...pill(true), cursor: 'default' }}>{d} <button onClick={() => setDcis(dcis.filter(x => x !== d))} style={{ border: 0, background: 'none', cursor: 'pointer', color: '#075985' }} aria-label={`Retirer ${d}`}>×</button></span>
-            ))}
-          </div>
-          <input style={{ ...input, textTransform: 'none' }} value={q} onChange={e => setQ(e.target.value)} placeholder="metformine…" />
-          {suggest.length > 0 && (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: 6, maxHeight: 180, overflowY: 'auto', textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>
-              {suggest.map(s => (
-                <button key={s.dci} onClick={() => { if (!dcis.includes(s.dci)) setDcis([...dcis, s.dci]); setQ(''); setSuggest([]) }}
-                  style={{ display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'white', padding: '6px 9px', cursor: 'pointer', fontSize: 13, fontFamily: 'inherit' }}>
-                  {s.dci} <span style={{ color: '#94a3b8' }}>· {s.n} fiche(s)</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>Ajoutez les sels utilisés dans la nomenclature (ex. METFORMINE et METFORMINE CHLORHYDRATE).</span>
-        </div>
+      <div style={lbl}>
+        Rattacher à
+        <CibleChoix cible={cible} setCible={setCible} fiches={fiches} setFiches={choisirFiches} dcis={dcis} setDcis={setDcis} />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
         <label style={lbl}>Produit de référence<input style={input} value={nom} onChange={e => setNom(e.target.value)} placeholder="GLUCOPHAGE 850 mg, comprimé pelliculé" /></label>
         <label style={lbl}>Laboratoire titulaire<input style={input} value={labo} onChange={e => setLabo(e.target.value)} placeholder="facultatif" /></label>
         <label style={lbl}>Date de révision / version<input style={input} value={version} onChange={e => setVersion(e.target.value)} placeholder="03/2025" /></label>
@@ -146,33 +237,75 @@ export function ReferenceForm({ auteur, setAuteur, onCreated }: { auteur: string
         {pdfUrl && /^https:\/\//.test(pdfUrl) && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 12.5 }}>Vérifier le PDF ↗</a>}
       </div>
 
-      <div style={lbl}>
-        Portée
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" style={pill(portee === 'dci')} onClick={() => setPortee('dci')}>Toute la substance{dcis.length ? ` (${nbFiches} fiches)` : ''}</button>
-          <button type="button" style={pill(portee === 'fiches')} onClick={() => setPortee('fiches')} disabled={!dcis.length}>Seulement certaines fiches…</button>
-        </div>
-        <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>
-          Toute la substance : affiché sur chaque fiche de la DCI qui n'a pas de RCP ANPP, avec la mention « RCP d'un autre produit ». Les faits « produit » (excipients…) n'y apparaissent pas.
-        </span>
-      </div>
-      {portee === 'fiches' && (
-        <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, padding: 6, display: 'grid', gap: 2 }}>
-          {fiches.map(f => (
-            <label key={cle(f)} style={{ display: 'flex', gap: 8, fontSize: 13, alignItems: 'center', cursor: 'pointer' }}>
-              <input type="checkbox" checked={choix.has(cle(f))} onChange={e => { const n = new Set(choix); if (e.target.checked) n.add(cle(f)); else n.delete(cle(f)); setChoix(n) }} />
-              <strong>{f.nom_marque}</strong> <span style={{ color: '#64748b' }}>{[f.forme, f.dosage, f.labo].filter(Boolean).join(' · ')} · {f.n_enreg}</span>
-            </label>
-          ))}
-          {!fiches.length && <span style={{ fontSize: 13, color: '#64748b' }}>Aucune fiche pour ces substances.</span>}
-        </div>
-      )}
-
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !pret} onClick={submit}>Créer le RCP de référence</button>
+        <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !pret} onClick={submit}>Créer le RCP</button>
+        {!cibleOk && <span style={{ fontSize: 12.5, color: '#b45309' }}>Choisissez {cible === 'medicament' ? 'au moins un médicament' : 'au moins une substance'}.</span>}
         {!auteur.trim() && <span style={{ fontSize: 12.5, color: '#b45309' }}>Renseignez votre nom (dépôt tracé).</span>}
         {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
       </div>
+    </div>
+  )
+}
+
+type RattachementVue = { origine: 'anpp' | 'reference'; mode: Cible; fiches: (Fiche & { statut: string })[]; dcis: string[] }
+
+/** Rattachement d'un RCP existant : le voir, et le changer (médicament(s) ↔ substance). */
+export function RattachementEditor({ rcp, onSaved }: { rcp: string; onSaved: () => void }) {
+  const [vue, setVue] = useState<RattachementVue | null>(null)
+  const [edit, setEdit] = useState(false)
+  const [cible, setCible] = useState<Cible>('medicament')
+  const [fiches, setFiches] = useState<Fiche[]>([])
+  const [dcis, setDcis] = useState<string[]>([])
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const charger = useCallback(async () => {
+    const res = await fetch(`/api/admin/rcp?rattachement=${rcp}`)
+    const json = await res.json().catch(() => ({}))
+    if (res.ok) setVue(json.rattachement)
+    else setMsg(json.error || 'Échec du chargement')
+  }, [rcp])
+  useEffect(() => { charger() }, [charger])
+
+  const ouvrir = () => {
+    if (!vue) return
+    setCible(vue.mode); setFiches(vue.fiches); setDcis(vue.dcis); setEdit(true); setMsg('')
+  }
+
+  async function enregistrer() {
+    setBusy(true); setMsg('')
+    try {
+      const json = await post({
+        action: 'rattachement', rcp, mode: cible,
+        fiches: cible === 'medicament' ? fiches.map(f => ({ n_enreg: f.n_enreg, code: f.code })) : [],
+        dcis: cible === 'substance' ? dcis : [],
+      })
+      setVue(json.rattachement); setEdit(false); setMsg('Rattachement enregistré.'); onSaved()
+    } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
+  }
+
+  if (!vue) return null
+  return (
+    <div style={{ ...box, background: '#f8fafc', display: 'grid', gap: 8, padding: 12 }}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <strong style={{ fontSize: 14 }}>🔗 Rattaché à</strong>
+        {!edit && (vue.mode === 'medicament'
+          ? <span style={{ fontSize: 13 }}>💊 {vue.fiches.length} médicament(s) : {vue.fiches.slice(0, 4).map(f => f.nom_marque || f.n_enreg).join(', ')}{vue.fiches.length > 4 ? '…' : ''}</span>
+          : <span style={{ fontSize: 13 }}>🧪 substance : {vue.dcis.join(', ') || '—'}</span>)}
+        {!edit && <button style={{ ...btn(), marginLeft: 'auto' }} onClick={ouvrir}>Modifier</button>}
+      </div>
+      {edit && (
+        <>
+          <CibleChoix cible={cible} setCible={setCible} fiches={fiches} setFiches={setFiches} dcis={dcis} setDcis={setDcis}
+            substanceInterdite={vue.origine === 'anpp' ? 'Un RCP de l\'ANPP reste rattaché à des médicaments : seul un RCP de référence peut valoir pour toute une substance.' : undefined} />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || (cible === 'medicament' ? !fiches.length : !dcis.length)} onClick={enregistrer}>Enregistrer le rattachement</button>
+            <button style={btn()} onClick={() => setEdit(false)}>Annuler</button>
+            <span style={{ fontSize: 12, color: '#64748b' }}>Un médicament retiré passe en « rejeté » : un ré-import ne le rétablit pas.</span>
+          </div>
+        </>
+      )}
+      {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
     </div>
   )
 }

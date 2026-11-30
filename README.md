@@ -944,7 +944,10 @@ ou retirer un laboratoire ou un document, avec effet immédiat. Tests : `npm run
 Pour une substance **sans RCP ANPP**, l'admin dépose un **RCP de référence** (ANSM/BDPM, EMA/EPAR, laboratoire…) :
 **/admin/rcp → Ajouter un RCP de référence**. On choisit la ou les DCI de la nomenclature, le produit de référence,
 la source, la date de révision, et le PDF (déposé sur Vercel Blob, 4 Mo maximum, ou adresse https officielle).
-Portée : toute la substance, ou seulement certaines fiches.
+**Rattacher à** : un ou des **médicaments** (recherche dans l'admin par nom commercial, DCI ou n° d'enregistrement ;
+les substances se déduisent des fiches), ou une **substance** entière. Le rattachement se change après coup dans la fiche
+du RCP (panneau « Rattaché à »). Un médicament retiré passe en « rejeté », jamais supprimé, pour qu'un ré-import ANPP ne le
+rétablisse pas. Seul un RCP de référence peut valoir pour toute une substance ; un RCP de l'ANPP reste attaché à des médicaments.
 
 Les faits se saisissent à la main en brouillon (ou s'importent avec `extract_rcp_faits.py` / `import_rcp_faits.py`,
 en nommant le PDF `<rcp_id>.pdf`), puis passent par la même relecture. Nouveaux types : `rein`, `conduite`, `effet`

@@ -71,21 +71,9 @@ export function validerReference(input: Record<string, unknown>): ReferenceSaisi
   const sourceUrl = typeof input.source_url === 'string' ? input.source_url.trim() : ''
   if (sourceUrl && (!isSafeHttpsUrl(sourceUrl) || sourceUrl.length > 1000)) throw new RcpSaisieError('Adresse de la source invalide (https attendu).')
 
-  const rawDcis = Array.isArray(input.dcis) ? input.dcis : []
-  const dcis = [...new Set(rawDcis.map(d => (typeof d === 'string' ? cleDci(d) : '')).filter(d => d && d.length <= 300))]
-  if (!dcis.length || dcis.length > 6) throw new RcpSaisieError('Choisissez de 1 à 6 substances (DCI de la nomenclature).')
-
-  const rawFiches = Array.isArray(input.fiches) ? input.fiches : []
-  if (rawFiches.length > 300) throw new RcpSaisieError('Trop de fiches (300 au plus).')
-  const fiches: { n_enreg: string; code: string }[] = []
-  const vues = new Set<string>()
-  for (const f of rawFiches) {
-    const n = f && typeof f === 'object' ? cleanText((f as any).n_enreg, 60) : null
-    const c = f && typeof f === 'object' && typeof (f as any).code === 'string' ? (f as any).code.trim().slice(0, 60) : ''
-    if (!n) throw new RcpSaisieError('Fiche invalide (numéro d\'enregistrement manquant).')
-    const k = `${n}|${c}`
-    if (!vues.has(k)) { vues.add(k); fiches.push({ n_enreg: n, code: c }) }
-  }
+  const { dcis, fiches } = lireCibles(input)
+  // médicament(s) : les substances se déduisent des fiches ; substance : au moins une DCI
+  if (!fiches.length && !dcis.length) throw new RcpSaisieError('Rattachez le RCP à un médicament ou à une substance.')
 
   const depose_par = cleanText(input.depose_par, 80)
   if (!depose_par) throw new RcpSaisieError('Indiquez votre nom (dépôt tracé).')
@@ -152,6 +140,46 @@ export function validerFait(input: Record<string, unknown>): FaitSaisie {
     epingle: input.epingle === true || input.essentiel === true,
     contexte: optText(typeof input.contexte === 'string' ? input.contexte : typeof input.citation === 'string' ? input.citation.slice(0, 1000) : input.contexte, 1000, 'Note'),
   }
+}
+
+type Cible = { n_enreg: string; code: string }
+
+/** Substances (1 à 6, normalisées) et fiches (300 au plus, dédoublonnées) d'un formulaire. */
+function lireCibles(input: Record<string, unknown>): { dcis: string[]; fiches: Cible[] } {
+  const rawDcis = Array.isArray(input.dcis) ? input.dcis : []
+  const dcis = [...new Set(rawDcis.map(d => (typeof d === 'string' ? cleDci(d) : '')).filter(d => d && d.length <= 300))]
+  if (dcis.length > 6) throw new RcpSaisieError('Six substances au plus.')
+  const rawFiches = Array.isArray(input.fiches) ? input.fiches : []
+  if (rawFiches.length > 300) throw new RcpSaisieError('Trop de fiches (300 au plus).')
+  const fiches: Cible[] = []
+  const vues = new Set<string>()
+  for (const f of rawFiches) {
+    const n = f && typeof f === 'object' ? cleanText((f as any).n_enreg, 60) : null
+    const c = f && typeof f === 'object' && typeof (f as any).code === 'string' ? (f as any).code.trim().slice(0, 60) : ''
+    if (!n) throw new RcpSaisieError('Fiche invalide (numéro d\'enregistrement manquant).')
+    const k = `${n}|${c}`
+    if (!vues.has(k)) { vues.add(k); fiches.push({ n_enreg: n, code: c }) }
+  }
+  return { dcis, fiches }
+}
+
+export type RattachementSaisie = { mode: 'medicament'; fiches: Cible[] } | { mode: 'substance'; dcis: string[] }
+
+/**
+ * Changement de rattachement d'un RCP : à un ou plusieurs médicaments (fiches de la
+ * nomenclature), ou à une substance (toutes ses fiches sans RCP ANPP).
+ */
+export function validerRattachement(input: Record<string, unknown>): RattachementSaisie {
+  const { dcis, fiches } = lireCibles(input)
+  if (input.mode === 'medicament') {
+    if (!fiches.length) throw new RcpSaisieError('Choisissez au moins un médicament.')
+    return { mode: 'medicament', fiches }
+  }
+  if (input.mode === 'substance') {
+    if (!dcis.length) throw new RcpSaisieError('Choisissez au moins une substance.')
+    return { mode: 'substance', dcis }
+  }
+  throw new RcpSaisieError('Rattachement invalide : médicament ou substance.')
 }
 
 /** Libellé arabe facultatif : 200 caractères au plus, avec au moins une lettre arabe. */

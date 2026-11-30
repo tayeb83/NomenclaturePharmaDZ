@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { cleLibelle, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isSafeHttpsUrl, libelleDe, lignesEssentiel, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
-import { analyserImportIa, cleFaitManuel, libelleAr, promptIa, validerFait, validerReference } from '../../lib/rcp-reference.ts'
+import { analyserImportIa, cleFaitManuel, libelleAr, promptIa, validerFait, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
 
 const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
   id: 1, section: '4.6', page: 3, gravite: null, cible_type: null, cible: null, population: null, ...o,
@@ -41,7 +41,10 @@ test('validerReference : champs obligatoires, DCI normalisées, fiches dédoublo
   const base = { nom_commercial: 'X 1', source_type: 'ema', pdf_url: 'https://x.fr/a.pdf', dcis: ['A'], depose_par: 'Dr M' }
   assert.throws(() => validerReference({ ...base, pdf_url: 'http://x.fr/a.pdf' }), /PDF manquant/)
   assert.throws(() => validerReference({ ...base, source_type: 'wikipedia' }), /Source invalide/)
-  assert.throws(() => validerReference({ ...base, dcis: [] }), /substances/)
+  assert.throws(() => validerReference({ ...base, dcis: [] }), /médicament ou à une substance/)
+  // rattaché à un médicament : les substances se déduisent de la fiche, aucune DCI n'est exigée
+  assert.deepEqual(validerReference({ ...base, dcis: [], fiches: [{ n_enreg: '001/A', code: 'C1' }] }).fiches, [{ n_enreg: '001/A', code: 'C1' }])
+  assert.throws(() => validerReference({ ...base, dcis: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] }), /Six substances/)
   assert.throws(() => validerReference({ ...base, depose_par: ' ' }), /votre nom/)
   assert.throws(() => validerReference({ ...base, source_url: 'ftp://x' }), /source invalide/)
 })
@@ -181,6 +184,14 @@ test('import IA : traduction arabe et « essentiel » ; arabe invalide ignoré s
   assert.match(promptIa({ nom_commercial: 'X' }), /"essentiel" : true pour 3 à 6 faits/)
 })
 
+test('rattachement : un ou des médicaments, ou une substance', () => {
+  assert.deepEqual(validerRattachement({ mode: 'medicament', fiches: [{ n_enreg: '1', code: '' }, { n_enreg: '1', code: '' }] }), { mode: 'medicament', fiches: [{ n_enreg: '1', code: '' }] })
+  assert.deepEqual(validerRattachement({ mode: 'substance', dcis: ['paracetamol'] }), { mode: 'substance', dcis: ['PARACETAMOL'] })
+  assert.throws(() => validerRattachement({ mode: 'medicament', fiches: [] }), /au moins un médicament/)
+  assert.throws(() => validerRattachement({ mode: 'substance', dcis: [] }), /au moins une substance/)
+  assert.throws(() => validerRattachement({ mode: 'dci' }), /Rattachement invalide/)
+})
+
 // ─── Avec la base ────────────────────────────────────────────
 
 const URL_DB = process.env.TEST_DATABASE_URL
@@ -200,6 +211,7 @@ before(async () => {
   }
   // sous-ensemble compatible de sql/01 si la base de test ne l'a pas
   await pool.query(`CREATE TABLE IF NOT EXISTS enregistrements (id SERIAL PRIMARY KEY, n_enreg TEXT NOT NULL, code TEXT, dci TEXT NOT NULL, nom_marque TEXT NOT NULL)`)
+  for (const col of ['forme', 'dosage', 'labo']) await pool.query(`ALTER TABLE enregistrements ADD COLUMN IF NOT EXISTS ${col} TEXT`)
 })
 after(async () => {
   if (pool) await pool.query(`DELETE FROM enregistrements WHERE n_enreg LIKE 'TST/%'`).catch(() => {})
@@ -374,6 +386,40 @@ test('admin : import IA avec arabe et épinglage, anciens faits automatiques rej
   await admin.updateFait(id, { status: 'publie', reviewed_by: 'Dr X' })
   const [doc] = await fetchRcpForFiche(run, 'TST/1', 'C1', 'METFORMINE')
   assert.deepEqual(doc.faits.map(f => [f.libelle, f.libelle_ar, f.epingle]), [['Hépatite aiguë', 'التهاب كبد حاد', false]])
+})
+
+test('admin : RCP créé sur un médicament (DCI déduite), puis basculé sur la substance et retour', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  // recherche d'un médicament : nom commercial, DCI ou numéro d'enregistrement
+  assert.deepEqual((await admin.searchMedicaments('diabe')).map(m => [m.nom_marque, m.n_enreg, m.dci]), [['DIABEFORM', 'TST/2', 'METFORMINE']])
+  assert.ok((await admin.searchMedicaments('TST/')).length >= 3)
+  assert.deepEqual(await admin.searchMedicaments('d'), [])
+
+  const id = await admin.createReference({
+    nom_commercial: 'DIABEFORM 1000', source_type: 'ansm', pdf_url: 'https://x.fr/d.pdf', depose_par: 'Dr M',
+    fiches: [{ n_enreg: 'TST/2', code: '' }],
+  })
+  let r = await admin.getRattachement(id, true)
+  assert.deepEqual([r.origine, r.mode, r.fiches.map(f => f.nom_marque), r.dcis], ['reference', 'medicament', ['DIABEFORM'], ['METFORMINE']])
+  assert.deepEqual((await fetchRcpForFiche(run, 'TST/2', '', 'METFORMINE')).map(d => d.rattachement), ['fiche'])
+
+  // vers la substance : la fiche passe en « rejeté », le RCP vaut pour toute la DCI
+  r = await admin.setRattachement(id, { mode: 'substance', dcis: ['paracetamol'] }, true)
+  assert.deepEqual([r.mode, r.fiches.length, r.dcis], ['substance', 0, ['PARACETAMOL']])
+  assert.deepEqual((await pool.query(`SELECT statut FROM rcp_fiches WHERE rcp_id = $1`, [id])).rows, [{ statut: 'rejete' }])
+  assert.deepEqual((await fetchRcpForFiche(run, 'TST/3', 'C3', 'PARACETAMOL')).map(d => [d.nom_commercial, d.rattachement]), [['DIABEFORM 1000', 'dci']])
+
+  // retour sur deux médicaments : la fiche rejetée est reconfirmée, les substances suivent
+  r = await admin.setRattachement(id, { mode: 'medicament', fiches: [{ n_enreg: 'TST/2', code: '' }, { n_enreg: 'TST/3', code: 'C3' }] }, true)
+  assert.deepEqual([r.mode, r.fiches.map(f => f.nom_marque).sort(), r.dcis], ['medicament', ['DIABEFORM', 'DOLI'], ['METFORMINE', 'PARACETAMOL']])
+  r = await admin.setRattachement(id, { mode: 'medicament', fiches: [{ n_enreg: 'TST/3', code: 'C3' }] }, true)
+  assert.deepEqual([r.fiches.map(f => f.nom_marque), r.dcis], [['DOLI'], ['PARACETAMOL']])
+
+  // un RCP de l'ANPP ne peut pas valoir pour toute une substance
+  await assert.rejects(admin.setRattachement(ID(1), { mode: 'substance', dcis: ['METFORMINE'] }, true), /RCP de l'ANPP/)
+  r = await admin.setRattachement(ID(1), { mode: 'medicament', fiches: [{ n_enreg: 'TST/1', code: 'C1' }, { n_enreg: 'TST/2', code: '' }] }, true)
+  assert.deepEqual([r.origine, r.fiches.length, r.dcis], ['anpp', 2, ['METFORMINE']])
+  await assert.rejects(admin.getRattachement(ID(9), true), /introuvable/)
 })
 
 test('sql/27 rejoué après sql/43 ne restreint pas les types de faits', { skip }, async () => {

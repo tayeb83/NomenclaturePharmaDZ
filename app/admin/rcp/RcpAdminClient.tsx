@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
-import { FaitForm, ImportIa, ReferenceForm, SOURCES } from './ReferenceForms'
+import { FaitForm, ImportIa, RattachementEditor, ReferenceForm, SOURCES } from './ReferenceForms'
 import { ApercuRcp } from './ApercuRcp'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
@@ -149,9 +149,10 @@ export function RcpAdminClient() {
         <section style={box}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div>
-              <h2 style={{ fontSize: 16, margin: 0 }}>➕ Ajouter un RCP de référence</h2>
+              <h2 style={{ fontSize: 16, margin: 0 }}>➕ Ajouter un RCP</h2>
               <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>
-                Pour une substance sans RCP ANPP : PDF de l'ANSM, de l'EMA ou du laboratoire, source citée. Il s'affiche sur les fiches de la DCI une fois ses faits relus et publiés.
+                Rattaché à un médicament (recherche par nom, DCI ou n° d'enregistrement) ou à toute une substance ; PDF de l'ANSM, de l'EMA, du laboratoire…, source citée.
+                Il s'affiche une fois ses faits relus et publiés. Le rattachement se change ensuite dans la fiche du RCP.
               </p>
             </div>
             <button style={btn(showRef ? 'white' : '#0f172a', showRef ? '#0f172a' : 'white', '#0f172a')} onClick={() => setShowRef(!showRef)}>{showRef ? 'Fermer' : 'Ajouter'}</button>
@@ -246,6 +247,10 @@ export function RcpAdminClient() {
                       {doc.faits_masques ? '🟠 Faits masqués : rétablir' : 'Masquer les faits de ce RCP'}
                     </button>
                   )}
+                </div>
+
+                <div style={{ marginBottom: 12 }}>
+                  <RattachementEditor key={doc.rcp_id} rcp={doc.rcp_id} onSaved={() => { load() }} />
                 </div>
 
                 {tables.faits && (
