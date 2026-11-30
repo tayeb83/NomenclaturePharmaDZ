@@ -1257,6 +1257,10 @@ a.home-mode-aide:hover { text-decoration: underline; }
 .rech-allergie-x { margin-inline-start: auto; border: 0; background: none; cursor: pointer; font-size: 15px; color: #9b1c3a; }
 .drug-allergie { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; background: #fbe7ea; color: #9b1c3a; border-radius: 8px; padding: 5px 10px; margin-top: 8px; font-size: 13px; font-weight: 600; }
 .drug-allergie .fiche-code.hdo { background: #fff; }
+/* Pastilles RCP des résultats : 📄 RCP disponible, feux grossesse, allaitement, conduite, rein */
+.drug-rcp { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 8px; }
+.drug-rcp > span { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; line-height: 1.6; }
+.drug-rcp > .drug-rcp-doc { background: #12233f; color: #fff; }
 
 /* ── Fiche : sécurité d'emploi (bandeau, onglets collants, barre basse mobile) ── */
 .fs { --fs-top: 70px; }

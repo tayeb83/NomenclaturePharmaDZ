@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { rechercheAvecFacettes } from '@/lib/recherche-facettes'
 import { facettesDepuisParams } from '@/lib/facettes'
 import { allergieDepuisParams } from '@/lib/allergies-params'
+import { avecPastillesRcp } from '@/lib/rcp'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -32,8 +33,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { results, fuzzy, matchedTerm, synonymTerm, total, tronque, facettes, selection, ignores, allergie: bilanAllergie } =
+    const { results: bruts, fuzzy, matchedTerm, synonymTerm, total, tronque, facettes, selection, ignores, allergie: bilanAllergie } =
       await rechercheAvecFacettes(q, scope, limit, { labo, substance, activeOnly, advanced, dciMode }, choixFacettes, allergie)
+    // Pastilles RCP (📄 et feux grossesse, conduite, rein) : une requête de plus, jamais bloquante
+    const results = await avecPastillesRcp(bruts)
     return NextResponse.json({
       results,
       count: results.length,

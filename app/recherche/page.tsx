@@ -1,4 +1,5 @@
 import { rechercheAvecFacettes, type RechercheFacettes } from '@/lib/recherche-facettes'
+import { avecPastillesRcp } from '@/lib/rcp'
 import { facettesDepuisParams, type FacetteSel } from '@/lib/facettes'
 import { allergieDepuisParams, type AllergieChoisie } from '@/lib/allergies-params'
 import type { SearchResult } from '@/lib/db-types'
@@ -122,7 +123,8 @@ export default async function RecherchePage({
   try {
     // Onglet guidé : ses paramètres (voie, forme, dosage…) n'ont pas le sens des facettes ; pas de recherche côté serveur.
     const response = ongletGuide ? await searchDrugs('', scope, {}, {}) : await searchDrugs(query, scope, filters, choixFacettes, allergieChoisie)
-    results = response.results
+    // Pastilles RCP (📄 et feux), comme dans /api/search
+    results = await avecPastillesRcp(response.results)
     facettes = response.facettes
     selectionFacettes = response.selection
     totalFacettes = response.total

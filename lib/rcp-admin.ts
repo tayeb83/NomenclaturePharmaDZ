@@ -3,7 +3,10 @@
  * document ou par laboratoire, relecture des faits (sql/26, sql/27).
  */
 
-import { query, queryOne } from './db.ts'
+import { randomUUID } from 'node:crypto'
+import { getPool, query, queryOne } from './db.ts'
+import type { FaitType } from './rcp-core.ts'
+import { RcpSaisieError, cleFaitManuel, validerFait, validerReference } from './rcp-reference.ts'
 
 export type AdminReglages = { liens: boolean; faits: boolean }
 
@@ -19,11 +22,16 @@ export type AdminDocument = {
   nb_publie: number
   nb_rejete: number
   nb_fiches: number
+  /** sql/43 : anpp ou reference ; source, page officielle et substances d'un RCP de référence. */
+  origine: 'anpp' | 'reference'
+  source_type: string | null
+  source_url: string | null
+  dcis: string[]
 }
 
 export type AdminFait = {
   id: number
-  type: 'dose' | 'interaction' | 'contre_indication' | 'grossesse'
+  type: FaitType
   section: string
   page: number
   libelle: string
@@ -32,6 +40,9 @@ export type AdminFait = {
   cible_type: string | null
   cible: string | null
   contexte: string | null
+  feu: string | null
+  frequence: string | null
+  portee: string
   status: 'brouillon' | 'publie' | 'rejete'
   reviewed_by: string | null
   reviewed_at: string | null
@@ -40,12 +51,16 @@ export type AdminFait = {
 export const FAIT_STATUSES = ['brouillon', 'publie', 'rejete'] as const
 export type FaitStatus = (typeof FAIT_STATUSES)[number]
 
-export async function tablesState(): Promise<{ liens: boolean; faits: boolean }> {
-  const row = await queryOne<{ liens: boolean; faits: boolean }>(
+export type TablesState = { liens: boolean; faits: boolean; reference: boolean }
+
+export async function tablesState(): Promise<TablesState> {
+  const row = await queryOne<TablesState>(
     `SELECT to_regclass('public.rcp_documents') IS NOT NULL AS liens,
-            to_regclass('public.rcp_faits') IS NOT NULL AND to_regclass('public.rcp_reglages') IS NOT NULL AS faits`
+            to_regclass('public.rcp_faits') IS NOT NULL AND to_regclass('public.rcp_reglages') IS NOT NULL AS faits,
+            EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'portee') AS reference`
   )
-  return row ?? { liens: false, faits: false }
+  return row ?? { liens: false, faits: false, reference: false }
 }
 
 export async function getReglagesAdmin(): Promise<AdminReglages> {
@@ -62,13 +77,18 @@ export async function setReglage(cle: 'liens' | 'faits', actif: boolean): Promis
   )
 }
 
-export function listDocuments(withFaits: boolean): Promise<AdminDocument[]> {
+export function listDocuments(withFaits: boolean, reference = false): Promise<AdminDocument[]> {
+  const ref = reference
+    ? `d.origine, d.source_type, d.source_url,
+       COALESCE((SELECT array_agg(rd.dci ORDER BY rd.dci) FROM rcp_dci rd WHERE rd.rcp_id = d.rcp_id), '{}') AS dcis`
+    : `'anpp' AS origine, NULL AS source_type, NULL AS source_url, '{}'::text[] AS dcis`
+  const order = `ORDER BY ${reference ? `(d.origine = 'reference') DESC, ` : ''}d.laboratoire_anpp NULLS LAST, d.nom_commercial`
   if (!withFaits) {
     return query<AdminDocument>(
       `SELECT d.rcp_id, d.nom_commercial, d.laboratoire_anpp, d.pdf_url, d.version_texte, d.retire, FALSE AS faits_masques,
               0 AS nb_brouillon, 0 AS nb_publie, 0 AS nb_rejete,
-              (SELECT COUNT(*)::INT FROM rcp_fiches x WHERE x.rcp_id = d.rcp_id) AS nb_fiches
-       FROM rcp_documents d ORDER BY d.laboratoire_anpp NULLS LAST, d.nom_commercial`
+              (SELECT COUNT(*)::INT FROM rcp_fiches x WHERE x.rcp_id = d.rcp_id) AS nb_fiches, ${ref}
+       FROM rcp_documents d ${order}`
     )
   }
   return query<AdminDocument>(
@@ -76,19 +96,21 @@ export function listDocuments(withFaits: boolean): Promise<AdminDocument[]> {
             COUNT(f.id) FILTER (WHERE f.status = 'brouillon')::INT AS nb_brouillon,
             COUNT(f.id) FILTER (WHERE f.status = 'publie')::INT AS nb_publie,
             COUNT(f.id) FILTER (WHERE f.status = 'rejete')::INT AS nb_rejete,
-            (SELECT COUNT(*)::INT FROM rcp_fiches x WHERE x.rcp_id = d.rcp_id) AS nb_fiches
+            (SELECT COUNT(*)::INT FROM rcp_fiches x WHERE x.rcp_id = d.rcp_id) AS nb_fiches, ${ref}
      FROM rcp_documents d
      LEFT JOIN rcp_faits f ON f.rcp_id = d.rcp_id
      GROUP BY d.rcp_id
-     ORDER BY d.laboratoire_anpp NULLS LAST, d.nom_commercial`
+     ${order}`
   )
 }
 
-export function listFaits(rcpId: string): Promise<AdminFait[]> {
+export function listFaits(rcpId: string, reference = false): Promise<AdminFait[]> {
   return query<AdminFait>(
-    `SELECT id, type, section, page, libelle, gravite, population, cible_type, cible, contexte, status, reviewed_by, reviewed_at
+    `SELECT id, type, section, page, libelle, gravite, population, cible_type, cible, contexte, status, reviewed_by, reviewed_at,
+            ${reference ? 'feu, frequence, portee' : `NULL AS feu, NULL AS frequence, 'substance' AS portee`}
      FROM rcp_faits WHERE rcp_id = $1
-     ORDER BY CASE type WHEN 'dose' THEN 0 WHEN 'contre_indication' THEN 1 WHEN 'grossesse' THEN 2 ELSE 3 END, section, page, id`,
+     ORDER BY CASE type WHEN 'dose' THEN 0 WHEN 'rein' THEN 1 WHEN 'contre_indication' THEN 2 WHEN 'grossesse' THEN 3
+                        WHEN 'conduite' THEN 4 WHEN 'interaction' THEN 5 WHEN 'effet' THEN 6 ELSE 7 END, section, page, id`,
     [rcpId]
   )
 }
@@ -107,7 +129,7 @@ export class AdminError extends Error {}
 /** Corrige le libellé et/ou change le statut d'un fait. Publier exige un relecteur. */
 export async function updateFait(
   id: number,
-  patch: { libelle?: unknown; status?: unknown; reviewed_by?: unknown },
+  patch: { libelle?: unknown; status?: unknown; reviewed_by?: unknown; feu?: unknown; portee?: unknown },
 ): Promise<void> {
   const sets: string[] = []
   const params: unknown[] = []
@@ -117,6 +139,14 @@ export async function updateFait(
     const lib = cleanLibelle(patch.libelle)
     if (!lib) throw new AdminError('Libellé invalide (1 à 140 caractères).')
     add('libelle = ?', lib)
+  }
+  if (patch.feu !== undefined) {
+    if (patch.feu !== null && !['vert', 'orange', 'rouge'].includes(patch.feu as string)) throw new AdminError('Feu invalide.')
+    add('feu = ?', patch.feu)
+  }
+  if (patch.portee !== undefined) {
+    if (!['substance', 'produit'].includes(patch.portee as string)) throw new AdminError('Portée invalide.')
+    add('portee = ?', patch.portee)
   }
   if (patch.status !== undefined) {
     if (!FAIT_STATUSES.includes(patch.status as FaitStatus)) throw new AdminError('Statut invalide.')
@@ -175,4 +205,79 @@ export async function setLaboratoireFlags(labo: string, flags: DocFlags): Promis
     [labo, ...params]
   )
   return rows.length
+}
+
+// ─── RCP de référence (sql/43) ────────────────────────────────
+
+/** Substances de la nomenclature dont le libellé contient la saisie (clé UPPER(btrim(dci))). */
+export function searchDcis(q: string): Promise<{ dci: string; n: number }[]> {
+  const t = q.trim()
+  if (t.length < 2) return Promise.resolve([])
+  return query<{ dci: string; n: number }>(
+    `SELECT UPPER(btrim(dci)) AS dci, COUNT(*)::INT AS n FROM enregistrements
+     WHERE dci ILIKE '%' || $1 || '%' GROUP BY 1 ORDER BY (UPPER(btrim(dci)) LIKE UPPER($1) || '%') DESC, 2 DESC, 1 LIMIT 20`,
+    [t.slice(0, 80)]
+  )
+}
+
+export type FicheChoix = { n_enreg: string; code: string; nom_marque: string; forme: string | null; dosage: string | null; labo: string | null; dci: string }
+
+/** Fiches en vigueur des substances choisies, pour restreindre la portée d'un RCP de référence. */
+export function fichesDeDcis(dcis: string[]): Promise<FicheChoix[]> {
+  const keys = dcis.map(d => d.trim().toUpperCase()).filter(Boolean).slice(0, 6)
+  if (!keys.length) return Promise.resolve([])
+  return query<FicheChoix>(
+    `SELECT DISTINCT ON (n_enreg, COALESCE(btrim(code), '')) n_enreg, COALESCE(btrim(code), '') AS code, nom_marque, forme, dosage, labo, UPPER(btrim(dci)) AS dci
+     FROM enregistrements WHERE UPPER(btrim(dci)) = ANY($1::text[]) AND n_enreg IS NOT NULL
+     ORDER BY n_enreg, COALESCE(btrim(code), ''), nom_marque LIMIT 400`,
+    [keys]
+  )
+}
+
+/** Crée un RCP de référence : document, substances, et fiches si la portée est restreinte. Renvoie son identifiant. */
+export async function createReference(input: Record<string, unknown>): Promise<string> {
+  let r
+  try { r = validerReference(input) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
+  const id = randomUUID()
+  const client = await getPool().connect()
+  try {
+    await client.query('BEGIN')
+    await client.query(
+      `INSERT INTO rcp_documents (rcp_id, nom_commercial, laboratoire_anpp, pdf_url, source, version_texte, origine, source_type, source_url, depose_par)
+       VALUES ($1, $2, $3, $4, $5, $6, 'reference', $7, $8, $9)`,
+      [id, r.nom_commercial, r.laboratoire, r.pdf_url, r.source_type, r.version_texte, r.source_type, r.source_url, r.depose_par]
+    )
+    for (const dci of r.dcis) await client.query('INSERT INTO rcp_dci (rcp_id, dci) VALUES ($1, $2)', [id, dci])
+    for (const f of r.fiches) {
+      await client.query(
+        `INSERT INTO rcp_fiches (rcp_id, n_enreg, code, statut, score) VALUES ($1, $2, $3, 'confirme', 1)`,
+        [id, f.n_enreg, f.code]
+      )
+    }
+    await client.query('COMMIT')
+    return id
+  } catch (err: any) {
+    await client.query('ROLLBACK').catch(() => {})
+    if (err?.code === '23505') throw new AdminError('Ce PDF est déjà enregistré.')
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+/** Ajoute un fait saisi à la main, en brouillon : il passe ensuite par la relecture comme les autres. */
+export async function addFait(rcpId: string, input: Record<string, unknown>): Promise<number> {
+  let f
+  try { f = validerFait(input) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
+  const rows = await query<{ id: number }>(
+    `INSERT INTO rcp_faits (rcp_id, type, section, page, libelle, gravite, cible_type, cible, population, feu, frequence, portee, contexte, cle)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     ON CONFLICT (rcp_id, cle) DO NOTHING RETURNING id`,
+    [rcpId, f.type, f.section, f.page, f.libelle, f.gravite, f.cible_type, f.cible, f.population, f.feu, f.frequence, f.portee, f.contexte, cleFaitManuel(f)]
+  ).catch((err: any) => {
+    if (err?.code === '23503') throw new AdminError('RCP introuvable.')
+    throw err
+  })
+  if (!rows.length) throw new AdminError('Ce fait existe déjà pour ce RCP.')
+  return rows[0].id
 }

@@ -6,7 +6,7 @@
 
 import { unstable_cache } from 'next/cache'
 import { query, queryOne } from './db'
-import { fetchInteractionsVers, fetchRcpForFiche, loadMatchIndex, resolveDciLiens, type InteractionEntrante, type MatchIndex, type RcpLink } from './rcp-core'
+import { cleDci, fetchInteractionsVers, fetchRcpBadges, fetchRcpForFiche, loadMatchIndex, resolveDciLiens, type InteractionEntrante, type MatchIndex, type RcpBadge, type RcpLink } from './rcp-core'
 
 export * from './rcp-core'
 
@@ -31,19 +31,29 @@ async function getMatchIndex(): Promise<MatchIndex> {
   return index
 }
 
-export function getRcpForFiche(nEnreg: string | null, code: string | null): Promise<RcpLink[]> {
+/**
+ * RCP d'une fiche ; sans RCP rattaché, ceux de référence de sa substance (sql/43) quand la DCI est donnée.
+ */
+export function getRcpForFiche(nEnreg: string | null, code: string | null, dci?: string | null): Promise<RcpLink[]> {
   if (!nEnreg) return Promise.resolve([])
   const key = (code ?? '').trim()
+  const substance = cleDci(dci)
   return unstable_cache(
     async () => {
       if (!(await hasRcpTables())) return []
-      const rcps = await fetchRcpForFiche(query, nEnreg, key)
+      const rcps = await fetchRcpForFiche(query, nEnreg, key, substance || null)
       // un échec du rapprochement ne doit pas faire disparaître le RCP : les interactions restent lisibles, sans lien
       return getMatchIndex().then(i => resolveDciLiens(rcps, i)).catch(() => rcps)
     },
-    ['rcp', 'v4', nEnreg, key], // v4 : rapprochement amélioré des interactions (DCI et classes) ; évite de relire d'anciennes entrées de cache
+    ['rcp', 'v5', nEnreg, key, substance], // v5 : RCP de référence par substance, feux et relecture
     { revalidate: 86_400, tags: [RCP_TAG] }
   )()
+}
+
+/** Pastilles RCP des résultats de recherche (ids de la table enregistrements). Jamais bloquant. */
+export async function getRcpBadges(ids: number[]): Promise<Record<number, RcpBadge>> {
+  if (!ids.length || !(await hasRcpTables().catch(() => false))) return {}
+  return fetchRcpBadges(query, ids).catch(() => ({}))
 }
 
 /** Interactions citées par les RCP d'autres substances, pour la page d'une DCI ou d'une fiche. */
@@ -58,4 +68,10 @@ export function getInteractionsVers(dci: string | null): Promise<InteractionEntr
     ['rcp-vers', 'v2', key],
     { revalidate: 86_400, tags: [RCP_TAG] }
   )()
+}
+
+/** Ajoute aux résultats de recherche (fiches en vigueur) leur pastille RCP. Ne lève jamais. */
+export async function avecPastillesRcp<T extends { source: string; id: number }>(results: T[]): Promise<(T & { rcp?: RcpBadge })[]> {
+  const rcp = await getRcpBadges(results.filter(r => r.source === 'enregistrement').map(r => r.id))
+  return results.map(r => (r.source === 'enregistrement' && rcp[r.id] ? { ...r, rcp: rcp[r.id] } : r))
 }

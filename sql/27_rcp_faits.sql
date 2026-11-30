@@ -62,7 +62,17 @@ CREATE TABLE IF NOT EXISTS rcp_faits (
 CREATE INDEX IF NOT EXISTS idx_rcp_faits_publies ON rcp_faits (rcp_id) WHERE status = 'publie';
 
 -- Mise à niveau d'une table créée avant l'ajout des contre-indications et de la grossesse.
+-- Seulement si la contrainte ne connaît pas encore 'grossesse' : rejouer ce fichier après
+-- sql/43 (qui ajoute d'autres types) ne doit pas restreindre la liste.
 ALTER TABLE rcp_faits ALTER COLUMN type TYPE VARCHAR(18);
-ALTER TABLE rcp_faits DROP CONSTRAINT IF EXISTS rcp_faits_type_check;
-ALTER TABLE rcp_faits ADD CONSTRAINT rcp_faits_type_check
-  CHECK (type IN ('dose', 'interaction', 'contre_indication', 'grossesse'));
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'rcp_faits_type_check' AND pg_get_constraintdef(oid) LIKE '%grossesse%'
+  ) THEN
+    ALTER TABLE rcp_faits DROP CONSTRAINT IF EXISTS rcp_faits_type_check;
+    ALTER TABLE rcp_faits ADD CONSTRAINT rcp_faits_type_check
+      CHECK (type IN ('dose', 'interaction', 'contre_indication', 'grossesse'));
+  END IF;
+END $$;

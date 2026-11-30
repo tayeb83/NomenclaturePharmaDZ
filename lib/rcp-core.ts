@@ -15,8 +15,19 @@ export const RCP_PORTAL_URL = 'https://rcp.anpp.dz/'
 const RCP_HOST = 'rcp.anpp.dz'
 
 export type Gravite = 'contre_indiquee' | 'deconseillee' | 'precaution' | 'a_prendre_en_compte' | 'non_precisee'
-export type FaitType = 'dose' | 'interaction' | 'contre_indication' | 'grossesse'
+export type FaitType = 'dose' | 'interaction' | 'contre_indication' | 'grossesse' | 'conduite' | 'rein' | 'effet' | 'conseil'
 export type Population = 'adulte' | 'enfant' | 'personne_agee' | 'non_precisee'
+/** Feu de la carte « RCP en 30 s » (sql/43). */
+export type Feu = 'vert' | 'orange' | 'rouge'
+/** Fréquence des effets indésirables (rubrique 4.8, convention MedDRA). */
+export type Frequence = 'tres_frequent' | 'frequent' | 'peu_frequent' | 'rare' | 'tres_rare' | 'indeterminee'
+export type Portee = 'substance' | 'produit'
+/** D'où vient un RCP de référence (sql/43). */
+export type SourceType = 'ansm' | 'ema' | 'anpp' | 'laboratoire' | 'autre'
+
+export const FAIT_TYPES: FaitType[] = ['dose', 'interaction', 'contre_indication', 'grossesse', 'conduite', 'rein', 'effet', 'conseil']
+export const FREQUENCES: Frequence[] = ['tres_frequent', 'frequent', 'peu_frequent', 'rare', 'tres_rare', 'indeterminee']
+export const SOURCE_TYPES: SourceType[] = ['ansm', 'ema', 'anpp', 'laboratoire', 'autre']
 
 export type RcpFait = {
   id: number
@@ -28,6 +39,9 @@ export type RcpFait = {
   cible_type: 'dci' | 'classe' | null
   cible: string | null
   population: Population | null
+  feu?: Feu | null
+  frequence?: Frequence | null
+  portee?: Portee
   /** Interactions : DCI de la nomenclature correspondant à la cible, si elle existe (lien vers sa page). */
   dci_lien?: string | null
   /** Interactions : classe ATC reconnue pour une cible qui n'est pas une substance de la base. */
@@ -42,6 +56,15 @@ export type RcpLink = {
   version_texte: string | null
   statut: 'auto' | 'confirme'
   dosage: string | null
+  /** anpp : portail rcp.anpp.dz ; reference : déposé dans l'admin (ANSM, EMA, laboratoire…). */
+  origine?: 'anpp' | 'reference'
+  source_type?: SourceType | null
+  /** Page officielle du document, si l'admin l'a donnée. */
+  source_url?: string | null
+  /** fiche : rattaché à cette fiche ; dci : RCP de référence de la substance (autre produit, parfois autre pays). */
+  rattachement?: 'fiche' | 'dci'
+  /** Dernière relecture publiée. */
+  relecture?: { par: string; le: string | null } | null
   /** Faits relus et publiés ; vide si l'interrupteur « faits » est coupé ou le document masqué. */
   faits: RcpFait[]
 }
@@ -57,6 +80,22 @@ export function isOfficialRcpUrl(url: string | null | undefined): boolean {
   }
 }
 
+/** Adresse https sans identifiants : seule forme acceptée pour un RCP de référence (saisi dans l'admin). */
+export function isSafeHttpsUrl(url: string | null | undefined): boolean {
+  if (!url) return false
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' && !u.username && !u.password && u.hostname.includes('.')
+  } catch {
+    return false
+  }
+}
+
+/** Le PDF d'un document peut-il devenir un lien ? ANPP : le portail seulement ; référence : https. */
+export function isDisplayableRcp(d: { pdf_url: string; origine?: string | null }): boolean {
+  return d.origine === 'reference' ? isSafeHttpsUrl(d.pdf_url) : isOfficialRcpUrl(d.pdf_url)
+}
+
 /** Lien vers une page précise du PDF (les lecteurs PDF des navigateurs comprennent #page=). */
 export function pdfPageUrl(pdfUrl: string, page: number): string {
   return Number.isInteger(page) && page > 0 ? `${pdfUrl}#page=${page}` : pdfUrl
@@ -67,7 +106,8 @@ const GRAVITE_RANK: Record<Gravite, number> = {
 }
 const POPULATION_RANK: Record<Population, number> = { adulte: 0, enfant: 1, personne_agee: 2, non_precisee: 3 }
 
-const TYPE_RANK: Record<FaitType, number> = { dose: 0, contre_indication: 1, grossesse: 2, interaction: 3 }
+const TYPE_RANK: Record<FaitType, number> = { dose: 0, rein: 1, contre_indication: 2, grossesse: 3, conduite: 4, interaction: 5, effet: 6, conseil: 7 }
+const FREQUENCE_RANK: Record<Frequence, number> = { tres_frequent: 0, frequent: 1, peu_frequent: 2, rare: 3, tres_rare: 4, indeterminee: 5 }
 
 export function sortFaits(faits: RcpFait[]): RcpFait[] {
   return [...faits].sort((a, b) => {
@@ -76,8 +116,11 @@ export function sortFaits(faits: RcpFait[]): RcpFait[] {
       const pa = POPULATION_RANK[a.population ?? 'non_precisee'], pb = POPULATION_RANK[b.population ?? 'non_precisee']
       return pa - pb || a.libelle.localeCompare(b.libelle, 'fr', { numeric: true })
     }
-    if (a.type === 'contre_indication') return a.id - b.id // ordre du RCP
-    if (a.type === 'grossesse') return a.libelle === b.libelle ? 0 : a.libelle === 'Grossesse' ? -1 : 1
+    if (a.type === 'contre_indication' || a.type === 'conseil' || a.type === 'rein' || a.type === 'conduite') return a.id - b.id // ordre du RCP
+    if (a.type === 'grossesse') return Number(estAllaitement(a)) - Number(estAllaitement(b)) || a.id - b.id
+    if (a.type === 'effet') {
+      return FREQUENCE_RANK[a.frequence ?? 'indeterminee'] - FREQUENCE_RANK[b.frequence ?? 'indeterminee'] || a.id - b.id
+    }
     const ga = GRAVITE_RANK[a.gravite ?? 'non_precisee'], gb = GRAVITE_RANK[b.gravite ?? 'non_precisee']
     return ga - gb || a.libelle.localeCompare(b.libelle, 'fr')
   })
@@ -104,53 +147,221 @@ export const RCP_FOR_FICHE_SQL_V2 = RCP_FOR_FICHE_SQL.replace(
   'd.version_texte, f.statut, f.dosage, d.faits_masques',
 )
 
+/** Même requête avec l'origine du document (sql/43) : l'ANPP passe avant les RCP de référence. */
+export const RCP_FOR_FICHE_SQL_V3 = RCP_FOR_FICHE_SQL_V2
+  .replace('f.dosage, d.faits_masques', `f.dosage, d.faits_masques, d.origine, d.source_type, d.source_url`)
+  .replace('ORDER BY (f.statut', `ORDER BY (d.origine = 'anpp') DESC, (f.statut`)
+
+/**
+ * RCP de référence d'une substance (sql/43), pour les fiches sans RCP rattaché.
+ * Un document rattaché à des fiches précises (portée restreinte) n'apparaît pas ici.
+ */
+export const RCP_REFERENCE_DCI_SQL = `
+  SELECT d.rcp_id, d.nom_commercial, d.pdf_url, d.laboratoire_anpp, d.version_texte, 'confirme' AS statut, NULL AS dosage,
+         d.faits_masques, d.origine, d.source_type, d.source_url
+  FROM rcp_dci rd
+  JOIN rcp_documents d USING (rcp_id)
+  WHERE rd.dci = $1 AND d.origine = 'reference' AND NOT d.retire
+    AND NOT EXISTS (SELECT 1 FROM rcp_fiches x WHERE x.rcp_id = d.rcp_id AND x.statut IN ('auto', 'confirme'))
+  ORDER BY d.updated_at DESC, d.nom_commercial
+`
+
 export const RCP_FAITS_SQL = `
   SELECT id, rcp_id, type, section, page, libelle, gravite, cible_type, cible, population
   FROM rcp_faits
   WHERE rcp_id = ANY($1::uuid[]) AND status = 'publie'
 `
 
+/** Faits publiés avec leur relecture et, après sql/43, feu, fréquence et portée. */
+export function faitsSql(ref: boolean): string {
+  return RCP_FAITS_SQL.replace(
+    'cible, population',
+    `cible, population, reviewed_by, reviewed_at${ref ? ', feu, frequence, portee' : ''}`,
+  )
+}
+
 export type QueryFn = <T>(sql: string, params?: unknown[]) => Promise<T[]>
 
 export type Reglages = { liens: boolean; faits: boolean }
 
-/** Interrupteurs d'urgence (sql/27). Table absente : liens actifs comme avant, faits éteints. */
-export async function fetchReglages(run: QueryFn): Promise<Reglages & { tablesFaits: boolean }> {
-  const [t] = await run<{ ok: boolean }>(
-    `SELECT to_regclass('public.rcp_reglages') IS NOT NULL AND to_regclass('public.rcp_faits') IS NOT NULL AS ok`
+/**
+ * Interrupteurs d'urgence (sql/27). Table absente : liens actifs comme avant, faits éteints.
+ * `reference` : sql/43 appliqué (RCP de référence, feux, portée).
+ */
+export async function fetchReglages(run: QueryFn): Promise<Reglages & { tablesFaits: boolean; reference: boolean }> {
+  const [t] = await run<{ ok: boolean; ref: boolean }>(
+    `SELECT to_regclass('public.rcp_reglages') IS NOT NULL AND to_regclass('public.rcp_faits') IS NOT NULL AS ok,
+            EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'portee') AS ref`
   )
-  if (!t?.ok) return { liens: true, faits: false, tablesFaits: false }
+  if (!t?.ok) return { liens: true, faits: false, tablesFaits: false, reference: false }
   const rows = await run<{ cle: string; actif: boolean }>(`SELECT cle, actif FROM rcp_reglages`)
   const get = (k: string) => rows.find(r => r.cle === k)?.actif ?? true
-  return { liens: get('liens'), faits: get('faits'), tablesFaits: true }
+  return { liens: get('liens'), faits: get('faits'), tablesFaits: true, reference: !!t.ref }
 }
 
+/** Clé de substance commune à rcp_dci, dci_monographies… : UPPER(btrim(dci)). */
+export const cleDci = (dci: string | null | undefined) => (dci ?? '').trim().toUpperCase()
+
+type DocRow = Omit<RcpLink, 'faits'> & { faits_masques?: boolean }
+type FaitRow = RcpFait & { rcp_id: string; reviewed_by?: string | null; reviewed_at?: string | Date | null }
+
+/** Ajoute aux documents leurs faits publiés (et la dernière relecture), selon les interrupteurs. */
+async function avecFaits(run: QueryFn, docs: DocRow[], reglages: Reglages & { reference: boolean }): Promise<RcpLink[]> {
+  const byRcp = new Map<string, FaitRow[]>()
+  const showFaits = reglages.faits ? docs.filter(d => !d.faits_masques).map(d => d.rcp_id) : []
+  if (showFaits.length) {
+    for (const f of await run<FaitRow>(faitsSql(reglages.reference), [showFaits])) {
+      byRcp.set(f.rcp_id, [...(byRcp.get(f.rcp_id) ?? []), f])
+    }
+  }
+  return docs.map(({ faits_masques: _m, ...d }) => {
+    // portée « produit » (excipients, conservation…) : seulement sur les fiches rattachées au document
+    const rows = (byRcp.get(d.rcp_id) ?? []).filter(f => d.rattachement !== 'dci' || (f.portee ?? 'substance') === 'substance')
+    let relecture: RcpLink['relecture'] = null
+    for (const f of rows) {
+      if (!f.reviewed_by) continue
+      const le = f.reviewed_at ? new Date(f.reviewed_at).toISOString().slice(0, 10) : null
+      if (!relecture || (le && (!relecture.le || le > relecture.le))) relecture = { par: f.reviewed_by, le }
+    }
+    const faits = rows.map(({ rcp_id: _r, reviewed_by: _b, reviewed_at: _a, ...f }) => ({ ...f, page: Number(f.page) }))
+    return { ...d, relecture, faits: sortFaits(faits) }
+  })
+}
+
+/**
+ * RCP d'une fiche : ceux qui lui sont rattachés (ANPP, ou référence à portée restreinte) ;
+ * à défaut, et si la DCI est donnée, les RCP de référence de sa substance.
+ */
 export async function fetchRcpForFiche(
   run: QueryFn,
   nEnreg: string | null,
   code: string | null,
+  dci?: string | null,
 ): Promise<RcpLink[]> {
   if (!nEnreg) return []
   const reglages = await fetchReglages(run)
   if (!reglages.liens) return []
 
-  const rows = await run<Omit<RcpLink, 'faits'> & { faits_masques?: boolean }>(
-    reglages.tablesFaits ? RCP_FOR_FICHE_SQL_V2 : RCP_FOR_FICHE_SQL,
-    [nEnreg, (code ?? '').trim()],
-  )
-  const docs = rows.filter(r => isOfficialRcpUrl(r.pdf_url))
-
-  const byRcp = new Map<string, RcpFait[]>()
-  const showFaits = reglages.faits ? docs.filter(d => !d.faits_masques).map(d => d.rcp_id) : []
-  if (showFaits.length) {
-    const faits = await run<RcpFait & { rcp_id: string }>(RCP_FAITS_SQL, [showFaits])
-    for (const f of faits) {
-      const list = byRcp.get(f.rcp_id) ?? []
-      list.push({ ...f, page: Number(f.page) })
-      byRcp.set(f.rcp_id, list)
-    }
+  const sql = reglages.reference ? RCP_FOR_FICHE_SQL_V3 : reglages.tablesFaits ? RCP_FOR_FICHE_SQL_V2 : RCP_FOR_FICHE_SQL
+  let docs: DocRow[] = (await run<DocRow>(sql, [nEnreg, (code ?? '').trim()]))
+    .map(d => ({ ...d, origine: d.origine ?? 'anpp', rattachement: 'fiche' as const }))
+    .filter(isDisplayableRcp)
+  if (!docs.length && reglages.reference && cleDci(dci)) {
+    docs = (await run<DocRow>(RCP_REFERENCE_DCI_SQL, [cleDci(dci)]))
+      .map(d => ({ ...d, rattachement: 'dci' as const }))
+      .filter(isDisplayableRcp)
   }
-  return docs.map(({ faits_masques: _m, ...d }) => ({ ...d, faits: sortFaits(byRcp.get(d.rcp_id) ?? []) }))
+  return avecFaits(run, docs, reglages)
+}
+
+// ─── Feux : grossesse, allaitement, conduite, rein ──────────────────────────
+
+export type FeuCle = 'grossesse' | 'allaitement' | 'conduite' | 'rein'
+export const FEU_CLES: FeuCle[] = ['grossesse', 'allaitement', 'conduite', 'rein']
+/** feu null : information présente mais sans niveau (affichée en gris). */
+export type FeuItem = { cle: FeuCle; feu: Feu | null; fait: RcpFait; autres: number }
+
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Un fait « grossesse » concerne l'allaitement quand son libellé commence par « Allaitement ». */
+export function estAllaitement(f: Pick<RcpFait, 'libelle'>): boolean {
+  return fold(f.libelle).trimStart().startsWith('allaitement')
+}
+
+/** « Grossesse : relais insuline » → « relais insuline » ; « Grossesse » → null. */
+export function precisionDe(f: Pick<RcpFait, 'libelle'>): string | null {
+  const i = f.libelle.indexOf(':')
+  const p = i >= 0 ? f.libelle.slice(i + 1).trim() : ''
+  return p || null
+}
+
+/** Faits importés sans feu : la gravité en tient lieu (contre-indiqué rouge ; déconseillé, précaution orange). */
+export function feuDe(f: Pick<RcpFait, 'feu' | 'gravite'>): Feu | null {
+  if (f.feu) return f.feu
+  if (f.gravite === 'contre_indiquee') return 'rouge'
+  if (f.gravite === 'deconseillee' || f.gravite === 'precaution') return 'orange'
+  return null
+}
+
+const FEU_RANK = (f: Feu | null) => (f === 'rouge' ? 0 : f === 'orange' ? 1 : f === 'vert' ? 2 : 3)
+
+function cleDe(f: RcpFait): FeuCle | null {
+  if (f.type === 'grossesse') return estAllaitement(f) ? 'allaitement' : 'grossesse'
+  if (f.type === 'conduite' || f.type === 'rein') return f.type
+  return null
+}
+
+/** Un feu par thème, le plus sévère des faits publiés ; `autres` = faits du même thème non montrés. */
+export function feuxDe(faits: RcpFait[]): FeuItem[] {
+  const out: FeuItem[] = []
+  for (const cle of FEU_CLES) {
+    const list = faits.filter(f => cleDe(f) === cle)
+    if (!list.length) continue
+    const fait = [...list].sort((a, b) => FEU_RANK(feuDe(a)) - FEU_RANK(feuDe(b)) || a.id - b.id)[0]
+    out.push({ cle, feu: feuDe(fait), fait, autres: list.length - 1 })
+  }
+  return out
+}
+
+// ─── Pastilles des résultats de recherche ───────────────────────────────────
+
+export type RcpBadge = { origine: 'anpp' | 'reference'; feux: { cle: FeuCle; feu: Feu | null }[] }
+
+/**
+ * Pastilles RCP pour des lignes de la table enregistrements (par id) : RCP rattaché à la
+ * fiche, sinon RCP de référence de la substance ; feux tirés des faits publiés.
+ * Une seule requête par recherche, plus une pour les faits.
+ */
+export async function fetchRcpBadges(run: QueryFn, ids: number[]): Promise<Record<number, RcpBadge>> {
+  const clean = [...new Set(ids.filter(n => Number.isInteger(n) && n > 0))].slice(0, 200)
+  if (!clean.length) return {}
+  const reglages = await fetchReglages(run)
+  if (!reglages.liens) return {}
+  const ref = reglages.reference
+  const rows = await run<{ id: number; rcp_id: string; pdf_url: string; origine: string; rattachement: 'fiche' | 'dci'; faits_masques: boolean }>(`
+    WITH e AS (
+      SELECT id, n_enreg, COALESCE(btrim(code), '') AS code, UPPER(btrim(dci)) AS dci
+      FROM enregistrements WHERE id = ANY($1::int[])
+    ), fiche AS (
+      SELECT e.id, f.rcp_id FROM e
+      JOIN rcp_fiches f ON f.n_enreg = e.n_enreg AND f.code = e.code AND f.statut IN ('auto', 'confirme')
+    )
+    SELECT l.id, l.rcp_id, d.pdf_url, ${ref ? 'd.origine' : `'anpp' AS origine`}, l.rattachement,
+           ${reglages.tablesFaits ? 'd.faits_masques' : 'FALSE AS faits_masques'}
+    FROM (
+      SELECT id, rcp_id, 'fiche' AS rattachement FROM fiche
+      ${ref ? `UNION ALL
+      SELECT e.id, rd.rcp_id, 'dci' FROM e
+      JOIN rcp_dci rd ON rd.dci = e.dci
+      JOIN rcp_documents dd ON dd.rcp_id = rd.rcp_id AND dd.origine = 'reference'
+      WHERE e.id NOT IN (SELECT id FROM fiche)
+        AND NOT EXISTS (SELECT 1 FROM rcp_fiches x WHERE x.rcp_id = rd.rcp_id AND x.statut IN ('auto', 'confirme'))` : ''}
+    ) l
+    JOIN rcp_documents d ON d.rcp_id = l.rcp_id
+    WHERE NOT d.retire`, [clean])
+  const docs = rows.filter(isDisplayableRcp)
+  if (!docs.length) return {}
+
+  const faitsParDoc = new Map<string, RcpFait[]>()
+  const avec = reglages.faits && reglages.tablesFaits ? [...new Set(docs.filter(d => !d.faits_masques).map(d => d.rcp_id))] : []
+  if (avec.length) {
+    const faits = await run<RcpFait & { rcp_id: string }>(
+      `SELECT id, rcp_id, type, libelle, gravite${ref ? ', feu, portee' : ''} FROM rcp_faits
+       WHERE rcp_id = ANY($1::uuid[]) AND status = 'publie' AND type IN ('grossesse', 'conduite', 'rein')`, [avec])
+    for (const f of faits) faitsParDoc.set(f.rcp_id, [...(faitsParDoc.get(f.rcp_id) ?? []), f])
+  }
+
+  const out: Record<number, RcpBadge> = {}
+  for (const id of clean) {
+    const mine = docs.filter(d => d.id === id)
+    if (!mine.length) continue
+    // l'ANPP d'abord, comme sur la fiche
+    const doc = mine.find(d => d.origine === 'anpp') ?? mine[0]
+    const faits = (faitsParDoc.get(doc.rcp_id) ?? []).filter(f => doc.rattachement !== 'dci' || (f.portee ?? 'substance') === 'substance')
+    out[id] = { origine: doc.origine === 'reference' ? 'reference' : 'anpp', feux: feuxDe(faits).map(({ cle, feu }) => ({ cle, feu })) }
+  }
+  return out
 }
 
 
