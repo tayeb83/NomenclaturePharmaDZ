@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isSafeHttpsUrl, precisionDe, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
-import { cleFaitManuel, validerFait, validerReference } from '../../lib/rcp-reference.ts'
+import { analyserImportIa, cleFaitManuel, promptIa, validerFait, validerReference } from '../../lib/rcp-reference.ts'
 
 const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
   id: 1, section: '4.6', page: 3, gravite: null, cible_type: null, cible: null, population: null, ...o,
@@ -89,6 +89,39 @@ test('tri : effets par fréquence, nouveaux types après les anciens', () => {
     fait({ id: 5, type: 'rein', libelle: 'DFG < 30' }),
   ])
   assert.deepEqual(out.map(f => f.id), [4, 5, 3, 2, 1])
+})
+
+test('import IA : JSON entouré de texte ou de ```json, faits invalides et doublons écartés', () => {
+  const rep = `Voici le JSON :
+\`\`\`json
+{ "faits": [
+  { "type": "dose", "section": "4.2", "page": 1, "libelle": "1,5 mg/kg par prise", "population": "enfant", "citation": "La posologie usuelle…" },
+  { "type": "dose", "section": "4.2", "page": 1, "libelle": "1,5 mg/kg par prise", "population": "enfant" },
+  { "type": "rein", "page": "2", "libelle": "ClCr < 30 : contre-indiqué", "feu": "rouge" },
+  { "type": "posologie", "page": 1, "libelle": "x" },
+  { "type": "conduite", "page": 0, "libelle": "Pas d'effet" },
+  "texte"
+] }
+\`\`\`
+Bonne relecture.`
+  const a = analyserImportIa(rep)
+  assert.deepEqual(a.faits.map(f => [f.type, f.section, f.page, f.contexte]), [
+    ['dose', '4.2', 1, 'La posologie usuelle…'], ['rein', '4.2', 2, null],
+  ])
+  assert.deepEqual(a.erreurs.map(e => [e.index, e.message]), [
+    [1, 'Doublon dans le JSON.'], [3, 'Type invalide.'], [4, 'Page du PDF invalide (1 à 999).'], [5, 'Élément qui n\'est pas un objet.'],
+  ])
+  assert.equal(analyserImportIa('[{"type":"conseil","page":3,"libelle":"Au repas"}]').faits.length, 1)
+  assert.throws(() => analyserImportIa(''), /Collez/)
+  assert.throws(() => analyserImportIa('pas de json'), /Aucun JSON/)
+  assert.throws(() => analyserImportIa('{"faits": [1,}'), /illisible/)
+  assert.throws(() => analyserImportIa('{"items": []}'), /tableau « faits »/)
+})
+
+test('prompt IA : identifie le RCP et donne les valeurs autorisées', () => {
+  const p = promptIa({ nom_commercial: 'TIOPAM ENFANT', laboratoire: 'BIOPHARM', version_texte: '06/2025', dcis: ['TIEMONIUM'] })
+  assert.match(p, /TIOPAM ENFANT · laboratoire BIOPHARM · version 06\/2025 · substance\(s\) : TIEMONIUM/)
+  for (const v of ['contre_indication', 'tres_frequent', 'personne_agee', '"citation"', 'DANS LE FICHIER PDF']) assert.ok(p.includes(v), v)
 })
 
 // ─── Avec la base ────────────────────────────────────────────
@@ -218,6 +251,25 @@ test('pastilles de recherche : RCP de la fiche, sinon de la substance, avec les 
   assert.deepEqual((await fetchRcpBadges(run, [ids.sans]))[ids.sans], { origine: 'reference', feux: [] })
   await pool.query(`UPDATE rcp_reglages SET actif = FALSE WHERE cle = 'liens'`)
   assert.deepEqual(await fetchRcpBadges(run, [ids.anpp, ids.sans]), {})
+})
+
+test('admin : import IA en brouillon, sans doublon au ré-import', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  const json = JSON.stringify({ faits: [
+    { type: 'dose', page: 1, libelle: '1,5 mg/kg par prise', population: 'enfant', citation: 'phrase' },
+    { type: 'conduite', page: 3, libelle: 'Pas d\'effet', feu: 'vert' },
+    { type: 'inconnu', page: 1, libelle: 'x' },
+  ] })
+  assert.deepEqual(await admin.importFaitsIa(ID(1), json), { ajoutes: 2, doublons: 0, erreurs: [{ index: 2, libelle: 'x', message: 'Type invalide.' }] })
+  const r2 = await admin.importFaitsIa(ID(1), json)
+  assert.deepEqual([r2.ajoutes, r2.doublons], [0, 2])
+  const rows = (await pool.query(`SELECT type, status, contexte, feu FROM rcp_faits ORDER BY id`)).rows
+  assert.deepEqual(rows, [
+    { type: 'dose', status: 'brouillon', contexte: 'phrase', feu: null },
+    { type: 'conduite', status: 'brouillon', contexte: null, feu: 'vert' },
+  ])
+  await assert.rejects(admin.importFaitsIa(ID(9), json), /introuvable/)
+  await assert.rejects(admin.importFaitsIa(ID(1), '{"faits":[{"type":"x"}]}'), /Aucun fait valide/)
 })
 
 test('sql/27 rejoué après sql/43 ne restreint pas les types de faits', { skip }, async () => {

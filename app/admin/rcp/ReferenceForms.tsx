@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { SECTION_PAR_TYPE } from '@/lib/rcp-reference'
+import { SECTION_PAR_TYPE, analyserImportIa, promptIa, type ImportAnalyse } from '@/lib/rcp-reference'
 import type { FaitType } from '@/lib/rcp-core'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
@@ -247,6 +247,128 @@ export function FaitForm({ rcp, onAdded }: { rcp: string; onAdded: () => void })
         <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !libelle.trim() || !page} onClick={submit}>Ajouter en brouillon</button>
         {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
       </div>
+    </div>
+  )
+}
+
+const TYPE_COURT: Record<FaitType, string> = {
+  dose: 'Posologie', rein: 'Rein', contre_indication: 'Contre-ind.', grossesse: 'Grossesse', conduite: 'Conduite',
+  interaction: 'Interaction', effet: 'Effet', conseil: 'Conseil',
+}
+const FEU_ICON: Record<string, string> = { vert: '🟢', orange: '🟠', rouge: '🔴' }
+
+type DocIa = { rcp_id: string; nom_commercial: string; laboratoire_anpp: string | null; version_texte: string | null; dcis: string[]; pdf_url: string }
+
+/**
+ * Import des faits préparés par une IA externe : 1. copier le prompt (avec le PDF),
+ * 2. coller la réponse JSON, aperçu contrôlé, 3. importer en brouillon.
+ */
+export function ImportIa({ doc, onImported }: { doc: DocIa; onImported: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [texte, setTexte] = useState('')
+  const [copie, setCopie] = useState('')
+  const [showPrompt, setShowPrompt] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const prompt = useMemo(() => promptIa({ nom_commercial: doc.nom_commercial, laboratoire: doc.laboratoire_anpp, version_texte: doc.version_texte, dcis: doc.dcis }), [doc])
+  const analyse = useMemo<{ ok: ImportAnalyse | null; err: string }>(() => {
+    if (!texte.trim()) return { ok: null, err: '' }
+    try { return { ok: analyserImportIa(texte), err: '' } } catch (e: any) { return { ok: null, err: e.message } }
+  }, [texte])
+
+  async function copier() {
+    try { await navigator.clipboard.writeText(prompt); setCopie('Prompt copié.') }
+    catch { setShowPrompt(true); setCopie('Copie impossible : sélectionnez le texte ci-dessous.') }
+  }
+
+  async function importer() {
+    setBusy(true); setMsg('')
+    try {
+      const json = await post({ action: 'importer_ia', rcp: doc.rcp_id, json: texte })
+      setMsg(`${json.ajoutes} fait(s) ajouté(s) en brouillon${json.doublons ? `, ${json.doublons} déjà présent(s)` : ''}${json.erreurs?.length ? `, ${json.erreurs.length} écarté(s)` : ''}. Relisez-les ci-dessous avant de publier.`)
+      setTexte(''); onImported()
+    } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
+  }
+
+  if (!open) {
+    return (
+      <button style={{ ...btn('#eef2ff', '#3730a3', '#c7d2fe'), width: '100%', padding: '9px 12px', textAlign: 'left' }} onClick={() => setOpen(true)}>
+        🤖 Préparer les faits avec une IA (prompt + import JSON)
+      </button>
+    )
+  }
+
+  const ok = analyse.ok
+  return (
+    <div style={{ ...box, background: '#f5f7ff', borderColor: '#c7d2fe', display: 'grid', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong style={{ fontSize: 14 }}>🤖 Préparer les faits avec une IA</strong>
+        <button style={btn()} onClick={() => setOpen(false)}>Fermer</button>
+      </div>
+
+      <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+        <div><strong>1.</strong> Copiez le prompt et donnez-le à l'IA (Claude, ChatGPT…) avec le PDF du RCP.</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button style={btn('#3730a3', 'white', '#3730a3')} onClick={copier}>📋 Copier le prompt</button>
+          <a href={doc.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>Télécharger le PDF ↗</a>
+          <button style={btn()} onClick={() => setShowPrompt(!showPrompt)}>{showPrompt ? 'Masquer' : 'Voir'} le prompt</button>
+          {copie && <span style={{ color: '#475569' }}>{copie}</span>}
+        </div>
+        {showPrompt && <textarea readOnly value={prompt} style={{ ...input, minHeight: 220, fontFamily: 'ui-monospace, monospace', fontSize: 12 }} onFocus={e => e.currentTarget.select()} />}
+      </div>
+
+      <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+        <div><strong>2.</strong> Collez la réponse de l'IA (le JSON, avec ou sans <code>```json</code>).</div>
+        <textarea value={texte} onChange={e => setTexte(e.target.value)} placeholder='{ "faits": [ … ] }'
+          style={{ ...input, minHeight: 140, fontFamily: 'ui-monospace, monospace', fontSize: 12 }} />
+        {analyse.err && <div style={{ color: '#b91c1c' }}>⚠️ {analyse.err}</div>}
+      </div>
+
+      {ok && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ fontSize: 13 }}>
+            <strong>3.</strong> Aperçu : <strong style={{ color: '#15803d' }}>{ok.faits.length} fait(s) valide(s)</strong>
+            {ok.erreurs.length > 0 && <> · <strong style={{ color: '#b91c1c' }}>{ok.erreurs.length} écarté(s)</strong></>}
+          </div>
+          {ok.erreurs.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#b91c1c' }}>
+              {ok.erreurs.map(e => <li key={e.index}>n° {e.index + 1}{e.libelle ? ` « ${e.libelle.slice(0, 60)} »` : ''} : {e.message}</li>)}
+            </ul>
+          )}
+          <div style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, background: 'white' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
+                <th style={{ padding: '6px 8px' }}>Type</th><th style={{ padding: '6px 8px' }}>Fait</th><th style={{ padding: '6px 8px' }}>Rub. · p.</th><th style={{ padding: '6px 8px' }}>Détail</th>
+              </tr></thead>
+              <tbody>
+                {ok.faits.map((f, i) => (
+                  <tr key={i} style={{ borderTop: '1px solid #eef2f6', verticalAlign: 'top' }}>
+                    <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{TYPE_COURT[f.type]}</td>
+                    <td style={{ padding: '6px 8px' }}>
+                      <strong>{f.libelle}</strong>
+                      {f.contexte && <div style={{ color: '#64748b', fontStyle: 'italic', marginTop: 2 }}>« {f.contexte.slice(0, 160)}{f.contexte.length > 160 ? '…' : ''} »</div>}
+                    </td>
+                    <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
+                      <a href={`${doc.pdf_url}#page=${f.page}`} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7' }}>{f.section} · p.{f.page}</a>
+                    </td>
+                    <td style={{ padding: '6px 8px', color: '#475569' }}>
+                      {[f.feu && FEU_ICON[f.feu], f.population, f.gravite, f.frequence, f.cible && `→ ${f.cible}`, f.portee === 'produit' && 'portée produit'].filter(Boolean).join(' · ')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !ok.faits.length} onClick={importer}>
+              Importer {ok.faits.length} fait(s) en brouillon
+            </button>
+            <span style={{ fontSize: 12, color: '#64748b' }}>Rien n'est publié : chaque fait reste à relire (lien vers la page du PDF).</span>
+          </div>
+        </div>
+      )}
+      {msg && <div style={{ fontSize: 13, background: '#e0f2fe', borderRadius: 6, padding: '6px 10px' }}>{msg}</div>}
     </div>
   )
 }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
-import { FaitForm, ReferenceForm, SOURCES } from './ReferenceForms'
+import { FaitForm, ImportIa, ReferenceForm, SOURCES } from './ReferenceForms'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
 const input: React.CSSProperties = { border: '1px solid #cbd5e1', borderRadius: 6, padding: '7px 10px', fontSize: 13.5, fontFamily: 'inherit', minWidth: 0 }
@@ -244,7 +244,12 @@ export function RcpAdminClient() {
                         Publier les {doc.nb_brouillon} brouillon(s) relus
                       </button>
                     </div>
-                    {tables.reference && <div style={{ marginBottom: 12 }}><FaitForm rcp={doc.rcp_id} onAdded={() => { load(); loadFaits(doc.rcp_id) }} /></div>}
+                    {tables.reference && (
+                      <div style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
+                        <ImportIa key={doc.rcp_id} doc={doc} onImported={() => { load(); loadFaits(doc.rcp_id) }} />
+                        <FaitForm rcp={doc.rcp_id} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
+                      </div>
+                    )}
                     <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 10px' }}>
                       Vérifiez chaque fait dans le PDF (lien « p.N ») avant de publier. Le contexte en italique est la phrase d'origine : il n'est jamais affiché au public.
                     </p>
