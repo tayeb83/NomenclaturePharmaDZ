@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { checkAdminAuth } from '@/lib/admin-auth'
 import { RCP_TAG } from '@/lib/rcp'
 import {
-  AdminError, addFait, createReference, idFait, importFaitsIa, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
+  AdminError, addFait, createReference, getRattachement, idFait, importFaitsIa, searchMedicaments, setRattachement, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
   searchDcis, setDocumentFlags, setLaboratoireFlags, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
 
@@ -25,6 +25,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ faits: tables.faits ? await listFaits(rcp, tables.reference, tables.carte) : [] })
     }
     if (params.has('dcis')) return NextResponse.json({ dcis: await searchDcis(params.get('dcis') ?? '') })
+    if (params.has('medicaments')) return NextResponse.json({ medicaments: await searchMedicaments(params.get('medicaments') ?? '') })
+    const ratt = params.get('rattachement')
+    if (ratt) {
+      if (!isUuid(ratt)) return NextResponse.json({ error: 'Identifiant invalide' }, { status: 400 })
+      return NextResponse.json({ rattachement: await getRattachement(ratt, tables.reference) })
+    }
     if (params.has('fiches')) return NextResponse.json({ fiches: await fichesDeDcis((params.get('fiches') ?? '').split('|')) })
     return NextResponse.json({
       tables,
@@ -39,7 +45,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions (corps JSON { action, … }) : reglage, fait, publier_brouillons,
- * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia, faits_masse. Chaque écriture vide le cache des fiches.
+ * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia, faits_masse, rattachement. Chaque écriture vide le cache des fiches.
  */
 export async function POST(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
@@ -63,6 +69,10 @@ export async function POST(request: NextRequest) {
         await updateFait(id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by, feu: body.feu, portee: body.portee, libelle_ar: body.libelle_ar, epingle: body.epingle })
         break
       }
+      case 'rattachement':
+        if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
+        result = { rattachement: await setRattachement(body.rcp, body, (await tablesState()).reference) }
+        break
       case 'faits_masse':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
         result = { modifies: await updateFaitsMasse(body.rcp, body.ids, body.status, body.reviewed_by) }

@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { getPool, query, queryOne } from './db.ts'
 import type { FaitType } from './rcp-core.ts'
-import { RcpSaisieError, analyserImportIa, cleFaitManuel, libelleAr, validerFait, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
+import { RcpSaisieError, analyserImportIa, cleFaitManuel, libelleAr, validerFait, validerRattachement, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
 
 export type AdminReglages = { liens: boolean; faits: boolean }
 
@@ -295,6 +295,7 @@ export async function createReference(input: Record<string, unknown>): Promise<s
         [id, f.n_enreg, f.code]
       )
     }
+    await ajouterDcisDesFiches(client, id, r.fiches)
     await client.query('COMMIT')
     return id
   } catch (err: any) {
@@ -370,4 +371,112 @@ export async function importFaitsIa(
   } finally {
     client.release()
   }
+}
+
+type Client = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> }
+
+/** Substances des fiches rattachées (rcp_dci) : la page de la DCI et les interactions s'en servent. */
+async function ajouterDcisDesFiches(client: Client, rcpId: string, fiches: { n_enreg: string; code: string }[]): Promise<void> {
+  if (!fiches.length) return
+  await client.query(
+    `INSERT INTO rcp_dci (rcp_id, dci)
+     SELECT DISTINCT $1::uuid, UPPER(btrim(e.dci))
+     FROM enregistrements e
+     JOIN unnest($2::text[], $3::text[]) AS f(n_enreg, code) ON e.n_enreg = f.n_enreg AND COALESCE(btrim(e.code), '') = f.code
+     WHERE e.dci IS NOT NULL AND btrim(e.dci) <> ''
+     ON CONFLICT DO NOTHING`,
+    [rcpId, fiches.map(f => f.n_enreg), fiches.map(f => f.code)]
+  )
+}
+
+export type MedicamentChoix = FicheChoix
+
+/** Recherche d'un médicament de la nomenclature : nom commercial, DCI ou numéro d'enregistrement. */
+export function searchMedicaments(q: string): Promise<MedicamentChoix[]> {
+  const t = q.trim().slice(0, 80)
+  if (t.length < 2) return Promise.resolve([])
+  return query<MedicamentChoix>(
+    `SELECT * FROM (
+       SELECT DISTINCT ON (n_enreg, COALESCE(btrim(code), '')) n_enreg, COALESCE(btrim(code), '') AS code,
+              nom_marque, forme, dosage, labo, UPPER(btrim(dci)) AS dci
+       FROM enregistrements
+       WHERE n_enreg IS NOT NULL AND (nom_marque ILIKE '%' || $1 || '%' OR dci ILIKE '%' || $1 || '%' OR n_enreg ILIKE $1 || '%')
+       ORDER BY n_enreg, COALESCE(btrim(code), ''), nom_marque
+     ) m
+     ORDER BY (nom_marque ILIKE $1 || '%') DESC, nom_marque, dosage
+     LIMIT 30`,
+    [t]
+  )
+}
+
+export type Rattachement = {
+  origine: 'anpp' | 'reference'
+  /** medicament : au moins une fiche active (auto ou confirme) ; substance : aucune */
+  mode: 'medicament' | 'substance'
+  fiches: (MedicamentChoix & { statut: string })[]
+  dcis: string[]
+}
+
+/** Rattachement actuel d'un RCP : fiches (avec leur nom quand elles sont dans la nomenclature) et substances. */
+export async function getRattachement(rcpId: string, reference: boolean): Promise<Rattachement> {
+  const [doc] = await query<{ origine: string }>(
+    `SELECT ${reference ? 'origine' : `'anpp' AS origine`} FROM rcp_documents WHERE rcp_id = $1`, [rcpId])
+  if (!doc) throw new AdminError('RCP introuvable.')
+  const fiches = await query<MedicamentChoix & { statut: string }>(
+    `SELECT f.n_enreg, f.code, f.statut, e.nom_marque, e.forme, e.dosage, e.labo, UPPER(btrim(e.dci)) AS dci
+     FROM rcp_fiches f
+     LEFT JOIN LATERAL (
+       SELECT nom_marque, forme, dosage, labo, dci FROM enregistrements x
+       WHERE x.n_enreg = f.n_enreg AND COALESCE(btrim(x.code), '') = f.code LIMIT 1
+     ) e ON TRUE
+     WHERE f.rcp_id = $1 AND f.statut IN ('auto', 'confirme')
+     ORDER BY e.nom_marque NULLS LAST, f.n_enreg`, [rcpId])
+  const dcis = (await query<{ dci: string }>(`SELECT dci FROM rcp_dci WHERE rcp_id = $1 ORDER BY dci`, [rcpId])).map(r => r.dci)
+  return { origine: doc.origine === 'reference' ? 'reference' : 'anpp', mode: fiches.length ? 'medicament' : 'substance', fiches, dcis }
+}
+
+/**
+ * Change le rattachement d'un RCP. Médicament(s) : les fiches choisies sont confirmées,
+ * les autres passent en « rejeté » (jamais supprimées : un ré-import ANPP ne les rétablit pas),
+ * et leurs substances sont ajoutées. Substance : réservé aux RCP de référence ; toutes les
+ * fiches passent en « rejeté » et les substances sont remplacées par celles choisies.
+ */
+export async function setRattachement(rcpId: string, input: Record<string, unknown>, reference: boolean): Promise<Rattachement> {
+  let r
+  try { r = validerRattachement(input) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
+  const client = await getPool().connect()
+  try {
+    await client.query('BEGIN')
+    const doc = await client.query(`SELECT ${reference ? 'origine' : `'anpp' AS origine`} FROM rcp_documents WHERE rcp_id = $1 FOR UPDATE`, [rcpId])
+    if (!doc.rowCount) throw new AdminError('RCP introuvable.')
+    const estRef = doc.rows[0].origine === 'reference'
+    if (r.mode === 'substance') {
+      if (!estRef) throw new AdminError('Un RCP de l\'ANPP reste rattaché à des médicaments : seul un RCP de référence peut valoir pour toute la substance.')
+      await client.query(`UPDATE rcp_fiches SET statut = 'rejete' WHERE rcp_id = $1 AND statut <> 'rejete'`, [rcpId])
+      await client.query(`DELETE FROM rcp_dci WHERE rcp_id = $1 AND dci <> ALL($2::text[])`, [rcpId, r.dcis])
+      for (const dci of r.dcis) await client.query(`INSERT INTO rcp_dci (rcp_id, dci) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [rcpId, dci])
+    } else {
+      for (const f of r.fiches) {
+        await client.query(
+          `INSERT INTO rcp_fiches (rcp_id, n_enreg, code, statut, score) VALUES ($1, $2, $3, 'confirme', 1)
+           ON CONFLICT (rcp_id, n_enreg, code) DO UPDATE SET statut = 'confirme'`,
+          [rcpId, f.n_enreg, f.code])
+      }
+      await client.query(
+        `UPDATE rcp_fiches SET statut = 'rejete'
+         WHERE rcp_id = $1 AND statut IN ('auto', 'confirme')
+           AND (n_enreg, code) NOT IN (SELECT * FROM unnest($2::text[], $3::text[]))`,
+        [rcpId, r.fiches.map(f => f.n_enreg), r.fiches.map(f => f.code)])
+      // RCP de référence : ses substances suivent les médicaments choisis ; ANPP : on n'en retire aucune
+      if (estRef) await client.query(`DELETE FROM rcp_dci WHERE rcp_id = $1`, [rcpId])
+      await ajouterDcisDesFiches(client, rcpId, r.fiches)
+    }
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+  return getRattachement(rcpId, reference)
 }
