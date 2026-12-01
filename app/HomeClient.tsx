@@ -6,6 +6,7 @@ import { useLanguage } from '@/components/i18n/LanguageProvider'
 import { AdHorizontal } from '@/components/ads/AdBanner'
 import { SearchBox } from '@/components/search/SearchBox'
 import { HeroNiche } from '@/components/layout/Bandeau'
+import { AnnonceRcp } from '@/components/ui/AnnonceRcp'
 import { getFeaturedArticles } from '@/lib/articles'
 import type { PopularPage, PopularSearch } from '@/lib/queries'
 
@@ -99,6 +100,7 @@ export function HomeClient({
                   )}
             </p>
 
+            <AnnonceRcp lang={lang} />
             <SearchBox />
 
             {popularSearches.length > 0 && (

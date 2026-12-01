@@ -269,6 +269,27 @@ body {
 }
 .home-chip:hover { background: white; border-color: var(--blue); color: var(--blue); }
 .home-hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+/* Annonce d'une nouveauté, au-dessus de la recherche de l'accueil (components/ui/AnnonceRcp.tsx) */
+.annonce-rcp {
+  display: flex; align-items: flex-start; gap: 10px; max-width: 620px; margin: 0 auto 14px; text-align: start;
+  background: white; border: 1px solid var(--brass); border-inline-start: 4px solid var(--brass);
+  border-radius: 12px; padding: 10px 12px; box-shadow: 0 4px 14px rgba(18,35,63,.08);
+  font-size: 14px; line-height: 1.45; color: var(--slate-600);
+}
+.annonce-rcp-tag {
+  flex: none; background: var(--navy); color: white; border-radius: 6px; padding: 1px 8px;
+  font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; margin-top: 1px;
+}
+.annonce-rcp-texte { flex: 1; min-width: 0; }
+.annonce-rcp-texte strong { color: var(--navy); }
+.annonce-rcp-liens { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 5px; }
+.annonce-rcp-liens a { color: var(--blue); font-weight: 700; text-decoration: none; }
+.annonce-rcp-liens a:hover { text-decoration: underline; }
+.annonce-rcp-fermer {
+  flex: none; border: 0; background: none; cursor: pointer; font-size: 20px; line-height: 1;
+  color: var(--slate-500); padding: 0 2px;
+}
+.annonce-rcp-fermer:hover { color: var(--navy); }
 
 .home-strip {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
