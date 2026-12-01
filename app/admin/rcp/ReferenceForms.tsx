@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { SECTION_PAR_TYPE, analyserImportIa, promptIa, type ImportAnalyse } from '@/lib/rcp-reference'
+import { SECTION_PAR_TYPE, analyserImportIa, analyserTraductionsAr, promptIa, promptTraductionAr, type ImportAnalyse, type TraductionAnalyse } from '@/lib/rcp-reference'
 import type { FaitType } from '@/lib/rcp-core'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
@@ -517,6 +517,115 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
               Importer {ok.faits.length} fait(s) en brouillon
             </button>
             <span style={{ fontSize: 12, color: '#64748b' }}>Rien n'est publié : chaque fait reste à relire (lien vers la page du PDF).</span>
+          </div>
+        </div>
+      )}
+      {msg && <div style={{ fontSize: 13, background: '#e0f2fe', borderRadius: 6, padding: '6px 10px' }}>{msg}</div>}
+    </div>
+  )
+}
+
+type FaitTrad = { id: number | string; type: FaitType; libelle: string; libelle_ar: string | null; status: string }
+
+/**
+ * Traduction arabe des faits existants par une IA externe : 1. copier le prompt (les faits
+ * du RCP, avec leur identifiant), 2. coller la réponse JSON, aperçu français → arabe,
+ * 3. appliquer. Seul le libellé arabe change ; les faits rejetés ne sont pas proposés.
+ */
+export function TraductionAr({ doc, faits, onApplied }: { doc: DocIa; faits: FaitTrad[]; onApplied: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [manquants, setManquants] = useState(true)
+  const [texte, setTexte] = useState('')
+  const [copie, setCopie] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const actifs = faits.filter(f => f.status !== 'rejete')
+  const aTraduire = manquants ? actifs.filter(f => !f.libelle_ar?.trim()) : actifs
+  const nbSans = actifs.filter(f => !f.libelle_ar?.trim()).length
+  const parId = useMemo(() => new Map(faits.map(f => [Number(f.id), f])), [faits])
+  const prompt = useMemo(() => promptTraductionAr({ nom_commercial: doc.nom_commercial, dcis: doc.dcis }, aTraduire), [doc, aTraduire])
+  const analyse = useMemo<{ ok: TraductionAnalyse | null; err: string }>(() => {
+    if (!texte.trim()) return { ok: null, err: '' }
+    try { return { ok: analyserTraductionsAr(texte, actifs.map(f => Number(f.id))), err: '' } } catch (e: any) { return { ok: null, err: e.message } }
+  }, [texte, actifs])
+
+  async function copier() {
+    try { await navigator.clipboard.writeText(prompt); setCopie('Prompt copié.') } catch { setCopie('Copie impossible : sélectionnez le texte du prompt.') }
+  }
+  async function appliquer() {
+    setBusy(true); setMsg('')
+    try {
+      const json = await post({ action: 'traduire_ar', rcp: doc.rcp_id, json: texte })
+      setMsg(`${json.traduits} traduction(s) enregistrée(s)${json.erreurs?.length ? `, ${json.erreurs.length} écartée(s)` : ''}. Vérifiez-les avec l'aperçu en arabe.`)
+      setTexte(''); onApplied()
+    } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
+  }
+
+  if (!open) {
+    return (
+      <button style={{ ...btn('#ecfdf5', '#065f46', '#a7f3d0'), width: '100%', padding: '9px 12px', textAlign: 'left' }} onClick={() => setOpen(true)}>
+        🌐 Traduire les faits en arabe avec une IA {nbSans ? `(${nbSans} sans traduction)` : '(tous traduits)'}
+      </button>
+    )
+  }
+  const ok = analyse.ok
+  return (
+    <div style={{ ...box, background: '#f0fdf4', borderColor: '#a7f3d0', display: 'grid', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong style={{ fontSize: 14 }}>🌐 Traduire les faits en arabe avec une IA</strong>
+        <button style={btn()} onClick={() => setOpen(false)}>Fermer</button>
+      </div>
+      <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+        <div><strong>1.</strong> Copiez le prompt (il contient les faits et leur identifiant) et donnez-le à l'IA. Le PDF n'est pas nécessaire.</div>
+        <label><input type="checkbox" checked={manquants} onChange={e => setManquants(e.target.checked)} /> Seulement les faits sans traduction ({nbSans}) — sinon tous les faits non rejetés ({actifs.length})</label>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button style={btn('#065f46', 'white', '#065f46')} disabled={!aTraduire.length} onClick={copier}>📋 Copier le prompt ({aTraduire.length} fait(s))</button>
+          {copie && <span style={{ color: '#475569' }}>{copie}</span>}
+        </div>
+        <details><summary style={{ cursor: 'pointer', color: '#065f46', fontWeight: 600 }}>Voir le prompt</summary>
+          <textarea readOnly value={prompt} style={{ ...input, minHeight: 200, fontFamily: 'ui-monospace, monospace', fontSize: 12, marginTop: 6 }} onFocus={e => e.currentTarget.select()} />
+        </details>
+      </div>
+      <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+        <div><strong>2.</strong> Collez la réponse de l'IA.</div>
+        <textarea value={texte} onChange={e => setTexte(e.target.value)} placeholder='{ "traductions": [ { "id": 123, "libelle_ar": "…" } ] }'
+          style={{ ...input, minHeight: 120, fontFamily: 'ui-monospace, monospace', fontSize: 12 }} />
+        {analyse.err && <div style={{ color: '#b91c1c' }}>⚠️ {analyse.err}</div>}
+      </div>
+      {ok && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ fontSize: 13 }}>
+            <strong>3.</strong> Aperçu : <strong style={{ color: '#15803d' }}>{ok.traductions.length} traduction(s)</strong>
+            {ok.erreurs.length > 0 && <> · <strong style={{ color: '#b91c1c' }}>{ok.erreurs.length} écartée(s)</strong></>}
+          </div>
+          {ok.erreurs.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#b91c1c' }}>
+              {ok.erreurs.map(e => <li key={e.index}>n° {e.index + 1}{e.libelle ? ` « ${e.libelle.slice(0, 60)} »` : ''} : {e.message}</li>)}
+            </ul>
+          )}
+          <div style={{ maxHeight: 340, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, background: 'white' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
+                <th style={{ padding: '6px 8px', width: '45%' }}>Français</th><th style={{ padding: '6px 8px', textAlign: 'right' }}>العربية</th>
+              </tr></thead>
+              <tbody>
+                {ok.traductions.map(t => {
+                  const f = parId.get(t.id)
+                  return (
+                    <tr key={t.id} style={{ borderTop: '1px solid #eef2f6', verticalAlign: 'top' }}>
+                      <td style={{ padding: '6px 8px' }}><span style={{ color: '#94a3b8', fontSize: 11.5 }}>{f ? TYPE_COURT[f.type] : ''} · </span>{f?.libelle}
+                        {f?.libelle_ar && <div style={{ color: '#b45309', fontSize: 11.5 }}>remplace : <bdi>{f.libelle_ar}</bdi></div>}</td>
+                      <td dir="rtl" lang="ar" style={{ padding: '6px 8px', textAlign: 'right', fontSize: 14 }}>{t.libelle_ar}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !ok.traductions.length} onClick={appliquer}>Appliquer {ok.traductions.length} traduction(s)</button>
+            <span style={{ fontSize: 12, color: '#64748b' }}>Seul le libellé arabe change. Sur un fait déjà publié, la traduction s'affiche aussitôt en arabe : relisez l'aperçu.</span>
           </div>
         </div>
       )}

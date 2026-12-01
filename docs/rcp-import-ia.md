@@ -165,3 +165,18 @@ Valeurs illustratives : l'exemple montre la forme attendue, pas le contenu d'un 
   ]
 }
 ```
+
+## Traduire en arabe les faits déjà importés
+
+Un ré-import ne modifie pas les faits déjà présents. Pour traduire ceux d'un RCP, ouvrez-le dans **/admin/rcp**, puis
+**🌐 Traduire les faits en arabe avec une IA** :
+
+1. **Copier le prompt** : il contient les faits du RCP (identifiant, type, libellé français), par défaut seulement ceux
+   qui n'ont pas encore de traduction. Les faits rejetés ne sont pas proposés. Le PDF n'est pas nécessaire.
+2. Collez la réponse de l'IA : `{ "traductions": [ { "id": 123, "libelle_ar": "…" } ] }`.
+3. L'aperçu montre chaque fait en français et en arabe (et l'ancienne traduction qu'il remplace). Une traduction sans
+   lettre arabe, un identifiant inconnu pour ce RCP ou un doublon sont écartés.
+4. **Appliquer** : seul le libellé arabe change, le statut de relecture reste le même. Sur un fait déjà publié, la
+   traduction s'affiche aussitôt sur le site en arabe : vérifiez avec l'**aperçu public en arabe**.
+
+Une traduction se corrige aussi à la main, sous le libellé français de chaque fait.

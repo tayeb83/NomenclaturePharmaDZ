@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { checkAdminAuth } from '@/lib/admin-auth'
 import { RCP_TAG } from '@/lib/rcp'
 import {
-  AdminError, addFait, createReference, getRattachement, idFait, importFaitsIa, searchMedicaments, setRattachement, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
+  AdminError, addFait, appliquerTraductionsAr, createReference, getRattachement, idFait, importFaitsIa, searchMedicaments, setRattachement, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
   searchDcis, setDocumentFlags, setLaboratoireFlags, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
 
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions (corps JSON { action, … }) : reglage, fait, publier_brouillons,
- * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia, faits_masse, rattachement. Chaque écriture vide le cache des fiches.
+ * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia, faits_masse, rattachement, traduire_ar. Chaque écriture vide le cache des fiches.
  */
 export async function POST(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
@@ -72,6 +72,11 @@ export async function POST(request: NextRequest) {
       case 'rattachement':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
         result = { rattachement: await setRattachement(body.rcp, body, (await tablesState()).reference) }
+        break
+      case 'traduire_ar':
+        if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
+        if (!(await tablesState()).carte) throw new AdminError('Appliquez d\'abord sql/44_rcp_carte.sql.')
+        result = await appliquerTraductionsAr(body.rcp, body.json)
         break
       case 'faits_masse':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')

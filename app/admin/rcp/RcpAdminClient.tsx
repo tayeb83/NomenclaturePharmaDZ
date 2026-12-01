@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
-import { FaitForm, ImportIa, RattachementEditor, ReferenceForm, SOURCES } from './ReferenceForms'
+import { FaitForm, ImportIa, RattachementEditor, ReferenceForm, SOURCES, TraductionAr } from './ReferenceForms'
 import { ApercuRcp } from './ApercuRcp'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
@@ -267,6 +267,7 @@ export function RcpAdminClient() {
                     {tables.reference && (
                       <div style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
                         <ImportIa key={doc.rcp_id} doc={doc} nbAuto={faits.filter(f => f.auto && f.status !== 'rejete').length} onImported={() => { load(); loadFaits(doc.rcp_id) }} />
+                        {tables.carte && faits.length > 0 && <TraductionAr key={`ar-${doc.rcp_id}`} doc={doc} faits={faits} onApplied={() => loadFaits(doc.rcp_id)} />}
                         <FaitForm rcp={doc.rcp_id} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
                       </div>
                     )}

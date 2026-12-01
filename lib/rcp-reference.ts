@@ -205,24 +205,28 @@ export type ImportErreur = { index: number; libelle: string | null; message: str
 /** erreurs : faits écartés ; avertissements : faits gardés, avec une partie ignorée (traduction arabe invalide). */
 export type ImportAnalyse = { faits: FaitSaisie[]; erreurs: ImportErreur[]; avertissements: ImportErreur[] }
 
-/**
- * Lit la réponse d'une IA : JSON seul, ou entouré de texte ou de ```json … ```.
- * Accepte { "faits": [...] } ou directement un tableau. Chaque fait est contrôlé
- * comme une saisie à la main ; les faits invalides sont listés, pas importés.
- */
-export function analyserImportIa(texte: string): ImportAnalyse {
+/** JSON d'une réponse d'IA : seul, ou entouré de texte ou de ```json … ```. */
+function extraireJson(texte: string): unknown {
   const brut = (texte ?? '').replace(/^\uFEFF/, '').trim()
   if (!brut) throw new RcpSaisieError('Collez la réponse JSON de l\'IA.')
   const bloc = brut.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? brut
   const debut = bloc.search(/[[{]/)
   const fin = Math.max(bloc.lastIndexOf('}'), bloc.lastIndexOf(']'))
   if (debut < 0 || fin < debut) throw new RcpSaisieError('Aucun JSON trouvé dans la réponse.')
-  let data: unknown
   try {
-    data = JSON.parse(bloc.slice(debut, fin + 1))
+    return JSON.parse(bloc.slice(debut, fin + 1))
   } catch (e: any) {
     throw new RcpSaisieError(`JSON illisible : ${e?.message ?? e}`)
   }
+}
+
+/**
+ * Lit la réponse d'une IA : JSON seul, ou entouré de texte ou de ```json … ```.
+ * Accepte { "faits": [...] } ou directement un tableau. Chaque fait est contrôlé
+ * comme une saisie à la main ; les faits invalides sont listés, pas importés.
+ */
+export function analyserImportIa(texte: string): ImportAnalyse {
+  const data = extraireJson(texte)
   const liste = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray((data as any).faits) ? (data as any).faits : null
   if (!liste) throw new RcpSaisieError('Le JSON doit contenir un tableau « faits ».')
   if (liste.length > IMPORT_MAX_FAITS) throw new RcpSaisieError(`Trop de faits (${liste.length}) : ${IMPORT_MAX_FAITS} au plus par import.`)
@@ -329,4 +333,68 @@ RÈGLES :
 - Pas de doublon ; pas de phrase longue ; garde les unités du RCP (mg, mg/kg, UI…).
 - Les feux et gravités reflètent ce que dit le RCP, pas un avis personnel.
 - Réponds par le JSON seul.`
+}
+
+// ─── Traduction arabe des faits existants, par une IA externe ───────────────
+
+export type FaitATraduire = { id: number | string; type: FaitType; libelle: string }
+export type Traduction = { id: number; libelle_ar: string }
+export type TraductionAnalyse = { traductions: Traduction[]; erreurs: ImportErreur[] }
+
+/**
+ * Prompt de traduction : les faits du RCP (id, type, libellé français). L'IA renvoie
+ * { "traductions": [{ "id": …, "libelle_ar": "…" }] }, que l'admin applique après aperçu.
+ */
+export function promptTraductionAr(doc: PromptDoc, faits: FaitATraduire[]): string {
+  const lignes = faits.map(f => JSON.stringify({ id: Number(f.id), type: f.type, libelle: f.libelle })).join('\n')
+  return `Tu es pharmacien et traducteur médical (français → arabe).
+Voici des repères courts tirés du RCP de : ${doc.nom_commercial}${doc.dcis?.length ? ` (substance(s) : ${doc.dcis.join(', ')})` : ''}.
+Ils s'affichent sur un site destiné aux pharmaciens et aux patients en Algérie.
+
+Traduis chaque « libelle » en arabe et réponds UNIQUEMENT par un JSON valide, sans texte autour :
+
+{ "traductions": [ { "id": 123, "libelle_ar": "…" } ] }
+
+RÈGLES :
+- Garde exactement les "id" donnés ; une traduction par repère ; n'en invente pas d'autres.
+- Arabe standard, clair et court (200 caractères au plus), avec les termes médicaux usuels au Maghreb.
+- Garde en caractères latins les chiffres, les unités (mg, g, ml, kg, mg/kg/j, h), les symboles (<, >, ≤, ≥, ≈),
+  les abréviations (ClCr, DFG, IH, cp) et les noms de substances ou de marques.
+- Même sens que le français : n'ajoute rien, ne retire rien, ne donne pas d'avis.
+- Type "grossesse" : commence par « الحمل » ou « الرضاعة » selon le libellé, puis « : » et la précision s'il y en a une
+  (ex. « Grossesse : relais insuline » → « الحمل: التحويل إلى الأنسولين »).
+- En cas de doute sur un repère, omets-le plutôt que de traduire approximativement.
+
+REPÈRES (un par ligne) :
+${lignes}`
+}
+
+/** Lit la réponse de traduction : chaque libellé arabe est contrôlé comme une saisie (lettre arabe, 200 caractères). */
+export function analyserTraductionsAr(texte: string, idsAttendus?: Iterable<number | string>): TraductionAnalyse {
+  const data = extraireJson(texte)
+  const liste = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray((data as any).traductions) ? (data as any).traductions : null
+  if (!liste) throw new RcpSaisieError('Le JSON doit contenir un tableau « traductions ».')
+  if (liste.length > IMPORT_MAX_FAITS) throw new RcpSaisieError(`Trop de traductions (${liste.length}) : ${IMPORT_MAX_FAITS} au plus.`)
+  const attendus = idsAttendus ? new Set([...idsAttendus].map(Number)) : null
+  const traductions: Traduction[] = []
+  const erreurs: ImportErreur[] = []
+  const vus = new Set<number>()
+  liste.forEach((item: unknown, index: number) => {
+    const o = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
+    const id = typeof o.id === 'number' ? o.id : typeof o.id === 'string' && /^\d+$/.test(o.id) ? Number(o.id) : NaN
+    const brut = typeof o.libelle_ar === 'string' ? o.libelle_ar : null
+    if (!Number.isSafeInteger(id) || id <= 0) { erreurs.push({ index, libelle: brut, message: 'Identifiant manquant ou invalide.' }); return }
+    if (attendus && !attendus.has(id)) { erreurs.push({ index, libelle: brut, message: `Repère ${id} inconnu pour ce RCP.` }); return }
+    if (vus.has(id)) { erreurs.push({ index, libelle: brut, message: `Repère ${id} traduit deux fois.` }); return }
+    try {
+      const ar = libelleAr(brut)
+      if (!ar) { erreurs.push({ index, libelle: brut, message: 'Traduction vide.' }); return }
+      vus.add(id)
+      traductions.push({ id, libelle_ar: ar })
+    } catch (e) {
+      if (!(e instanceof RcpSaisieError)) throw e
+      erreurs.push({ index, libelle: brut, message: e.message })
+    }
+  })
+  return { traductions, erreurs }
 }
