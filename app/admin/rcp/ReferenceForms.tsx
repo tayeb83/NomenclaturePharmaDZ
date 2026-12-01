@@ -322,7 +322,7 @@ const TYPES: { v: FaitType; label: string; aide: string }[] = [
 ]
 
 /** Saisie d'un fait court, toujours en brouillon. */
-export function FaitForm({ rcp, onAdded }: { rcp: string; onAdded: () => void }) {
+export function FaitForm({ rcp, carte = true, onAdded }: { rcp: string; carte?: boolean; onAdded: () => void }) {
   const [type, setType] = useState<FaitType>('dose')
   const [section, setSection] = useState(SECTION_PAR_TYPE.dose)
   const [page, setPage] = useState('')
@@ -377,10 +377,13 @@ export function FaitForm({ rcp, onAdded }: { rcp: string; onAdded: () => void })
         )}
         <label style={lbl}>Portée{sel(portee, v => setPortee(v as 'substance' | 'produit'), [['substance', 'Substance (toutes les fiches)'], ['produit', 'Produit (fiches rattachées seulement)']])}</label>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, alignItems: 'end' }}>
-        <label style={lbl}>Libellé en arabe (facultatif)<input style={{ ...input, direction: 'rtl', textAlign: 'right' }} lang="ar" value={libelleAr} maxLength={200} onChange={e => setLibelleAr(e.target.value)} placeholder="الترجمة العربية" /></label>
-        <label style={{ fontSize: 13, paddingBottom: 8 }}><input type="checkbox" checked={epingle} onChange={e => setEpingle(e.target.checked)} /> 📌 Dans « L'essentiel »</label>
-      </div>
+      {/* sans sql/44, la traduction et l'épinglage seraient ignorés : on ne les propose pas */}
+      {carte && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, alignItems: 'end' }}>
+          <label style={lbl}>Libellé en arabe (facultatif)<input style={{ ...input, direction: 'rtl', textAlign: 'right' }} lang="ar" value={libelleAr} maxLength={200} onChange={e => setLibelleAr(e.target.value)} placeholder="الترجمة العربية" /></label>
+          <label style={{ fontSize: 13, paddingBottom: 8 }}><input type="checkbox" checked={epingle} onChange={e => setEpingle(e.target.checked)} /> 📌 Dans « L'essentiel »</label>
+        </div>
+      )}
       <label style={lbl}>Phrase d'origine (admin seulement, jamais publiée)<input style={input} value={contexte} onChange={e => setContexte(e.target.value)} placeholder="facultatif : aide à la relecture" /></label>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !libelle.trim() || !page} onClick={submit}>Ajouter en brouillon</button>
