@@ -124,6 +124,11 @@ const ESSENTIEL_ICONE: Record<RcpFait['type'], string> = {
 }
 
 const estReference = (r: RcpLink) => r.origine === 'reference'
+/**
+ * RCP déposé dans l'admin avec la source ANPP et rattaché au médicament lui-même : c'est le
+ * RCP algérien de ce produit. Il s'affiche comme un RCP officiel, sans l'avertissement « autre produit ».
+ */
+const estOfficiel = (r: RcpLink) => !estReference(r) || (r.source_type === 'anpp' && r.rattachement === 'fiche')
 const tagDe = (r: RcpLink) => (estReference(r) ? SOURCE_TAG[r.source_type ?? 'autre'] : 'ANPP')
 
 /** Un feu : thème, valeur, précision éventuelle, page en exposant. */
@@ -272,8 +277,8 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
   const doses = de('dose'), rein = de('rein'), ci = de('contre_indication'), inter = de('interaction'), effets = de('effet'), conseils = de('conseil')
   const feux = feuxDe(faits)
   const essentiel = lignesEssentiel(faits)
-  const ref = estReference(rcp)
-  const source = ref ? SOURCE_NOM[rcp.source_type ?? 'autre'] : null
+  const ref = !estOfficiel(rcp)
+  const source = estReference(rcp) ? SOURCE_NOM[rcp.source_type ?? 'autre'] : null
   const pdf = rcp.pdf_url
 
   const pops = POP_ORDRE.filter(p => doses.some(f => (f.population ?? 'non_precisee') === p)).map(p => POP_TITRE[p][lang].toLowerCase())
@@ -324,7 +329,7 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
       {faits.length === 0 ? (
         <div style={{ padding: '12px 15px', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={small}>
-            {ref
+            {estReference(rcp)
               ? pickLang(lang, { fr: 'Synthèse en cours de relecture : ouvrez le document.', ar: 'الملخص قيد المراجعة: افتح المستند.' })
               : pickLang(lang, { fr: 'Le document s\'ouvre sur le portail officiel de l\'ANPP.', ar: 'يُفتح المستند على الموقع الرسمي للوكالة.' })}
           </span>
@@ -437,7 +442,9 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
  */
 export function RcpSection({ rcps, lang, partage }: { rcps: RcpLink[]; lang: Lang; partage?: RcpPartage }) {
   if (rcps.length === 0) return null
-  const anpp = rcps.some(r => !estReference(r))
+  const anpp = rcps.some(estOfficiel)
+  // documents du portail de l'ANPP, rattachés automatiquement (et non déposés dans l'admin)
+  const portail = rcps.some(r => !estReference(r))
   return (
     <section id="rcp" style={{ marginTop: 40, scrollMarginTop: 16 }}>
       <h2 className="section-title">
@@ -448,7 +455,7 @@ export function RcpSection({ rcps, lang, partage }: { rcps: RcpLink[]; lang: Lan
       <div className="section-sub">
         {anpp
           ? pickLang(lang, {
-              fr: 'Résumé des caractéristiques du produit publié par l\'ANPP. Repères courts relus, chacun avec sa page dans le PDF officiel : DwaDZ n\'en conserve pas de copie.',
+              fr: `Résumé des caractéristiques du produit publié par l'ANPP. Repères courts relus, chacun avec sa page dans le PDF officiel${portail ? ' : DwaDZ n\'en conserve pas de copie' : ''}.`,
               ar: 'ملخص خصائص المنتوج كما نشرته الوكالة الوطنية للمنتجات الصيدلانية. معالم قصيرة مُراجَعة، لكل منها صفحتها في المستند الرسمي.',
             })
           : pickLang(lang, {
@@ -460,12 +467,14 @@ export function RcpSection({ rcps, lang, partage }: { rcps: RcpLink[]; lang: Lan
         {rcps.map(r => <CarteRcp key={r.rcp_id} rcp={r} lang={lang} partage={partage} />)}
       </div>
       <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 10, lineHeight: 1.6 }}>
-        {anpp
+        {portail
           ? pickLang(lang, {
               fr: 'Rattachement à la fiche établi automatiquement à partir de la marque, de la substance et du laboratoire. Une erreur ? ',
               ar: 'تم ربط المستند بالبطاقة آليًا انطلاقًا من الاسم التجاري والمادة الفعالة والمخبر. هل من خطأ؟ ',
             })
-          : pickLang(lang, { fr: 'Une erreur ou un RCP algérien disponible ? ', ar: 'هل من خطأ أو RCP جزائري متوفر؟ ' })}
+          : anpp
+            ? pickLang(lang, { fr: 'Une erreur ? ', ar: 'هل من خطأ؟ ' })
+            : pickLang(lang, { fr: 'Une erreur ou un RCP algérien disponible ? ', ar: 'هل من خطأ أو RCP جزائري متوفر؟ ' })}
         <Link href="/contact" style={link}>
           {pickLang(lang, { fr: 'Écrivez-nous', ar: 'راسلنا' })}
         </Link>

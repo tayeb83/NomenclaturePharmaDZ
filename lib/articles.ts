@@ -83,8 +83,11 @@ import { ARTICLES_FICHE } from './articles-fiche'
 import { ARTICLES_JEU_ICONES } from './articles-jeu-icones'
 import { ARTICLES_RECHERCHE_FAUTES } from './articles-recherche-fautes'
 import { ARTICLES_EQUIVALENTS } from './articles-equivalents'
+import { ARTICLES_RCP } from './articles-rcp'
 
 export const ARTICLES: Article[] = [
+  // en tête : nouveauté mise en avant sur l'accueil (getFeaturedArticles prend les premiers)
+  ...ARTICLES_RCP,
   {
     slug: 'data-matrix-officine-algerie-checklist-2026',
     lang: 'fr',
