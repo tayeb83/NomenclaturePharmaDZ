@@ -137,6 +137,12 @@ export function RcpAdminClient() {
           Appliquez <code>sql/43_rcp_reference.sql</code> pour déposer des RCP de référence (ANSM, EMA…) et saisir feux, effets et conseils.
         </div>
       )}
+      {tables && tables.reference && !tables.carte && (
+        <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, fontSize: 13 }}>
+          Appliquez <code>sql/44_rcp_carte.sql</code> pour la <b>traduction arabe</b> des faits (une par une ou avec une IA) et l'épinglage dans « L'essentiel ».
+          Sans elle, ces boutons restent masqués.
+        </div>
+      )}
       {msg && (
         // collant : visible même en bas d'une longue liste de faits
         <div role="status" style={{ position: 'sticky', top: 8, zIndex: 30, background: '#e0f2fe', border: '1px solid #7dd3fc', borderRadius: 8, padding: '8px 12px', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 10, boxShadow: '0 4px 12px rgba(15,23,42,.12)' }}>
@@ -267,8 +273,11 @@ export function RcpAdminClient() {
                     {tables.reference && (
                       <div style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
                         <ImportIa key={doc.rcp_id} doc={doc} nbAuto={faits.filter(f => f.auto && f.status !== 'rejete').length} onImported={() => { load(); loadFaits(doc.rcp_id) }} />
+                        {tables.carte && faits.length === 0 && (
+                          <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>🌐 La traduction arabe avec une IA sera proposée ici dès que ce RCP aura des faits.</p>
+                        )}
                         {tables.carte && faits.length > 0 && <TraductionAr key={`ar-${doc.rcp_id}`} doc={doc} faits={faits} onApplied={() => loadFaits(doc.rcp_id)} />}
-                        <FaitForm rcp={doc.rcp_id} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
+                        <FaitForm rcp={doc.rcp_id} carte={!!tables.carte} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
                       </div>
                     )}
                     <div style={{ marginBottom: 12, display: 'grid', gap: 8 }}>
