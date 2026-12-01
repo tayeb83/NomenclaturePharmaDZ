@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { getPool, query, queryOne } from './db.ts'
 import type { FaitType } from './rcp-core.ts'
-import { RcpSaisieError, analyserImportIa, cleFaitManuel, libelleAr, validerFait, validerRattachement, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
+import { RcpSaisieError, analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, validerFait, validerRattachement, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
 
 export type AdminReglages = { liens: boolean; faits: boolean }
 
@@ -479,4 +479,33 @@ export async function setRattachement(rcpId: string, input: Record<string, unkno
     client.release()
   }
   return getRattachement(rcpId, reference)
+}
+
+/**
+ * Applique les traductions arabes rendues par une IA (voir promptTraductionAr) aux faits
+ * de ce RCP : seul libelle_ar change ; le statut de relecture reste tel quel.
+ */
+export async function appliquerTraductionsAr(rcpId: string, texte: unknown): Promise<{ traduits: number; erreurs: ImportErreur[] }> {
+  if (typeof texte !== 'string' || texte.length > 500_000) throw new AdminError('JSON manquant ou trop long (500 000 caractères au plus).')
+  const ids = (await query<{ id: string }>(`SELECT id FROM rcp_faits WHERE rcp_id = $1`, [rcpId])).map(r => Number(r.id))
+  if (!ids.length) throw new AdminError('Aucun fait pour ce RCP.')
+  let analyse
+  try { analyse = analyserTraductionsAr(texte, ids) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
+  if (!analyse.traductions.length) throw new AdminError(`Aucune traduction valide (${analyse.erreurs.length} erreur(s)).`)
+  const client = await getPool().connect()
+  try {
+    await client.query('BEGIN')
+    let traduits = 0
+    for (const t of analyse.traductions) {
+      traduits += (await client.query(
+        `UPDATE rcp_faits SET libelle_ar = $3, updated_at = NOW() WHERE rcp_id = $1 AND id = $2`, [rcpId, t.id, t.libelle_ar])).rowCount ?? 0
+    }
+    await client.query('COMMIT')
+    return { traduits, erreurs: analyse.erreurs }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
 }

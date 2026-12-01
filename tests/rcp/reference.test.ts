@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { cleLibelle, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isSafeHttpsUrl, libelleDe, lignesEssentiel, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
-import { analyserImportIa, cleFaitManuel, libelleAr, promptIa, validerFait, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
+import { analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, promptIa, promptTraductionAr, validerFait, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
 
 const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
   id: 1, section: '4.6', page: 3, gravite: null, cible_type: null, cible: null, population: null, ...o,
@@ -190,6 +190,27 @@ test('rattachement : un ou des médicaments, ou une substance', () => {
   assert.throws(() => validerRattachement({ mode: 'medicament', fiches: [] }), /au moins un médicament/)
   assert.throws(() => validerRattachement({ mode: 'substance', dcis: [] }), /au moins une substance/)
   assert.throws(() => validerRattachement({ mode: 'dci' }), /Rattachement invalide/)
+})
+
+test('traduction IA : prompt avec les identifiants, réponse contrôlée', () => {
+  const p = promptTraductionAr({ nom_commercial: 'DOLIPRANE 1000MG', dcis: ['PARACETAMOL'] }, [
+    { id: '12', type: 'dose', libelle: 'Max 3 g/j (3 cp)' }, { id: 13, type: 'grossesse', libelle: 'Grossesse : possible' },
+  ])
+  assert.match(p, /\{"id":12,"type":"dose","libelle":"Max 3 g\/j \(3 cp\)"\}/)
+  assert.match(p, /« الحمل »/)
+  const a = analyserTraductionsAr('```json\n' + JSON.stringify({ traductions: [
+    { id: 12, libelle_ar: '3 غ يوميًا كحد أقصى (3 أقراص)' },
+    { id: '13', libelle_ar: 'الحمل: ممكن' },
+    { id: 12, libelle_ar: 'مكرر' },
+    { id: 99, libelle_ar: 'غير معروف' },
+    { id: 14, libelle_ar: 'Max 3 g' },
+    { libelle_ar: 'بدون معرف' },
+  ] }) + '\n```', [12, 13, 14])
+  assert.deepEqual(a.traductions, [{ id: 12, libelle_ar: '3 غ يوميًا كحد أقصى (3 أقراص)' }, { id: 13, libelle_ar: 'الحمل: ممكن' }])
+  assert.deepEqual(a.erreurs.map(e => [e.index, e.message]), [
+    [2, 'Repère 12 traduit deux fois.'], [3, 'Repère 99 inconnu pour ce RCP.'], [4, 'Libellé arabe sans lettre arabe.'], [5, 'Identifiant manquant ou invalide.'],
+  ])
+  assert.throws(() => analyserTraductionsAr('{"faits": []}'), /tableau « traductions »/)
 })
 
 // ─── Avec la base ────────────────────────────────────────────
@@ -420,6 +441,26 @@ test('admin : RCP créé sur un médicament (DCI déduite), puis basculé sur la
   r = await admin.setRattachement(ID(1), { mode: 'medicament', fiches: [{ n_enreg: 'TST/1', code: 'C1' }, { n_enreg: 'TST/2', code: '' }] }, true)
   assert.deepEqual([r.origine, r.fiches.length, r.dcis], ['anpp', 2, ['METFORMINE']])
   await assert.rejects(admin.getRattachement(ID(9), true), /introuvable/)
+})
+
+test('admin : traductions arabes appliquées aux seuls faits du RCP, statut inchangé', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  await pool.query(`INSERT INTO rcp_documents (rcp_id, nom_commercial, pdf_url) VALUES ($1, 'AUTRE', $2)`, [ID(6), PORTAL(6)])
+  await addFait(1, { type: 'conseil', libelle: 'Au repas' })
+  await addFait(1, { type: 'conseil', libelle: 'Pas d\'alcool', status: 'brouillon' })
+  await addFait(6, { type: 'conseil', libelle: 'Autre RCP' })
+  const ids = (await pool.query(`SELECT id, libelle FROM rcp_faits ORDER BY id`)).rows.map(r => Number(r.id))
+  const json = JSON.stringify({ traductions: [
+    { id: ids[0], libelle_ar: 'مع الأكل' }, { id: ids[1], libelle_ar: 'بدون كحول' }, { id: ids[2], libelle_ar: 'نشرة أخرى' },
+  ] })
+  const r = await admin.appliquerTraductionsAr(ID(1), json)
+  assert.equal(r.traduits, 2)
+  assert.deepEqual(r.erreurs.map(e => e.message), [`Repère ${ids[2]} inconnu pour ce RCP.`])
+  assert.deepEqual((await pool.query(`SELECT libelle_ar, status FROM rcp_faits ORDER BY id`)).rows, [
+    { libelle_ar: 'مع الأكل', status: 'publie' }, { libelle_ar: 'بدون كحول', status: 'brouillon' }, { libelle_ar: null, status: 'publie' },
+  ])
+  await assert.rejects(admin.appliquerTraductionsAr(ID(1), '{"traductions":[{"id":1,"libelle_ar":"x"}]}'), /Aucune traduction valide/)
+  await assert.rejects(admin.appliquerTraductionsAr(ID(9), json), /Aucun fait/)
 })
 
 test('sql/27 rejoué après sql/43 ne restreint pas les types de faits', { skip }, async () => {
