@@ -280,6 +280,8 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
   const ref = !estOfficiel(rcp)
   const source = estReference(rcp) ? SOURCE_NOM[rcp.source_type ?? 'autre'] : null
   const pdf = rcp.pdf_url
+  /** Un seul lien : le site de l'éditeur (page officielle si connue, sinon le document lui-même). */
+  const lienSource = rcp.source_url || pdf
 
   const pops = POP_ORDRE.filter(p => doses.some(f => (f.population ?? 'non_precisee') === p)).map(p => POP_TITRE[p][lang].toLowerCase())
   if (rein.length) pops.push(pickLang(lang, { fr: 'rein', ar: 'الكلى' }))
@@ -297,12 +299,9 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
         {rcp.version_texte && <span>{pickLang(lang, { fr: `rév. ${rcp.version_texte}`, ar: `مراجعة ${rcp.version_texte}` })}</span>}
         {rcp.laboratoire_anpp && <span>· {rcp.laboratoire_anpp}</span>}
         <span style={{ marginInlineStart: 'auto', display: 'inline-flex', gap: 12 }}>
-          {rcp.source_url && (
-            <a href={rcp.source_url} target="_blank" rel="noopener noreferrer" style={{ color: BLUE, fontWeight: 700, textDecoration: 'none' }}>
-              {pickLang(lang, { fr: 'Source ↗', ar: 'المصدر ↗' })}
-            </a>
-          )}
-          <a href={pdf} target="_blank" rel="noopener noreferrer" style={{ color: BLUE, fontWeight: 800, textDecoration: 'none' }}>PDF ↗</a>
+          <a href={lienSource} target="_blank" rel="noopener noreferrer" style={{ color: BLUE, fontWeight: 800, textDecoration: 'none' }}>
+            {pickLang(lang, { fr: 'Source ↗', ar: 'المصدر ↗' })}
+          </a>
         </span>
       </header>
 
@@ -333,8 +332,8 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
               ? pickLang(lang, { fr: 'Synthèse en cours de relecture : ouvrez le document.', ar: 'الملخص قيد المراجعة: افتح المستند.' })
               : pickLang(lang, { fr: 'Le document s\'ouvre sur le portail officiel de l\'ANPP.', ar: 'يُفتح المستند على الموقع الرسمي للوكالة.' })}
           </span>
-          <a href={pdf} target="_blank" rel="noopener noreferrer" className="fiche-btn" style={{ margin: 0, padding: '7px 16px' }}>
-            {pickLang(lang, { fr: 'Ouvrir le RCP (PDF) ↗', ar: 'فتح RCP (PDF) ↗' })}
+          <a href={lienSource} target="_blank" rel="noopener noreferrer" className="fiche-btn" style={{ margin: 0, padding: '7px 16px' }}>
+            {pickLang(lang, { fr: 'Ouvrir la source ↗', ar: 'فتح المصدر ↗' })}
           </a>
         </div>
       ) : (
