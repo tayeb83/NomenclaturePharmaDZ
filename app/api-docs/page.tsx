@@ -134,10 +134,11 @@ const endpoints: Endpoint[] = [
   "lang": "fr",
   "medicament": { "source": "enregistrement", "id": 1234, "dci": "AMIODARONE", "nom_marque": "CORDARONE", "ppa": 412.5 },
   "url": "https://www.dzair-pharma.net/medicament/enregistrement/1234",
-  "rcps": [{ "nom_commercial": "CORDARONE", "pdf_url": "https://rcp.anpp.dz/…pdf", "origine": "anpp", "faits": [{ "section": "4.6", "page": 3, "libelle": "…", "pdf_page_url": "…#page=3" }] }],
+  "rcps": [{ "nom_commercial": "CORDARONE", "lien_source": "https://rcp.anpp.dz/…pdf", "origine": "anpp", "faits": [{ "section": "4.6", "page": 3, "libelle": "…", "pdf_page_url": "…#page=3" }] }],
   "interactions": { "version": "2023-09", "items": [{ "niveau": "contre_indication", "partenaire": "SIMVASTATINE", "risque": "…", "conduite": "…" }] },
   "interactions_entrantes": [],
-  "alternatifs": []
+  "alternatifs": [],
+  "allergies": [{ "code": "0060520", "libelle": "allergie aux pénicillines", "relation": "classe", "via": "J01CA" }]
 }`,
   },
   {

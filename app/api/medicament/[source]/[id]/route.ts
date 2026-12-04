@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp, rateLimit } from '@/lib/rate-limit'
-import { getCachedAlternatifsDCI, getCachedMedicamentById } from '@/lib/medicament-cache'
+import { getCachedAlternatifsDCI, getCachedAtcHierarchyByDci, getCachedMedicamentById } from '@/lib/medicament-cache'
+import { getCachedTerminologieFiche } from '@/lib/terminologie-cache'
+import { allergiesDeDci } from '@/lib/allergies-core'
 import { getPpa } from '@/lib/ppa'
 import { getInteractionsVers, getRcpForFiche } from '@/lib/rcp'
 import { getInteractionsAnsm } from '@/lib/interactions'
@@ -28,17 +30,23 @@ export async function GET(req: NextRequest, { params }: { params: { source: stri
     const med = await getCachedMedicamentById(ref.source, ref.id)
     if (!med) return NextResponse.json({ error: 'Médicament introuvable' }, { status: 404 })
 
-    const [ppa, rcps, entrantes, interactions, alternatifs] = await Promise.all([
+    const [ppa, rcps, entrantes, interactions, alternatifs, atc, termino] = await Promise.all([
       getPpa(med.n_enreg, med.code).catch(() => null),
       med.source === 'enregistrement' ? getRcpForFiche(med.n_enreg, med.code, med.dci).catch(() => []) : Promise.resolve([]),
       getInteractionsVers(med.dci).catch(() => []),
       // jamais pour un médicament retiré, comme sur la fiche web
       med.source === 'retrait' ? Promise.resolve(null) : getInteractionsAnsm(med.dci, lang).catch(() => null),
       med.dci ? getCachedAlternatifsDCI(med.dci, 11).catch(() => []) : Promise.resolve([]),
+      med.dci ? getCachedAtcHierarchyByDci(med.dci).catch(() => []) : Promise.resolve([]),
+      // voies EDQM pour l'icône de forme : jamais bloquant
+      getCachedTerminologieFiche(med.forme, med.dosage, med.dci).catch(() => null),
     ])
+    // Allergies HDO de la substance et de sa classe ATC : calcul local, comme la fiche web (jamais pour un retrait)
+    const atc5 = atc.find(a => a.niveau === 5)?.code ?? null
+    const allergies = med.source === 'retrait' ? null : (() => { try { return allergiesDeDci(med.dci, atc5) } catch { return null } })()
 
     return NextResponse.json(
-      ficheMobile({ med, lang, ppa, rcps, interactions, entrantes, alternatifs, siteUrl: SITE_URL }),
+      ficheMobile({ med, lang, ppa, rcps, interactions, entrantes, alternatifs, allergies, voies: termino?.voies ?? [], siteUrl: SITE_URL }),
       { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } }
     )
   } catch (err) {

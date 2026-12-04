@@ -11,6 +11,8 @@
 import type { Enregistrement, MedicamentDetail } from './db-types'
 import type { InteractionEntrante, RcpLink } from './rcp-core'
 import type { InteractionsFiche } from './interactions'
+import type { AllergiesFiche, AllergieMatch } from './allergies-core'
+import type { TermeFiche } from './terminologie-fiche'
 
 export type Lang = 'fr' | 'ar'
 export type SourceFiche = MedicamentDetail['source']
@@ -55,6 +57,8 @@ export type RcpMobile = {
   /** fiche : rattaché à cette présentation ; dci : RCP de référence de la substance */
   rattachement: 'fiche' | 'dci'
   source_url: string | null
+  /** Le seul lien à afficher (comme le site) : la page de l'éditeur si elle est connue, sinon le document. */
+  lien_source: string
   confirme: boolean
   /** Faits relus (posologie, grossesse, conduite, rein…), avec la page du PDF. */
   faits: {
@@ -82,6 +86,7 @@ export function rcpMobile(r: RcpLink, lang: Lang): RcpMobile | null {
     origine: r.origine === 'reference' ? 'reference' : 'anpp',
     rattachement: r.rattachement === 'dci' ? 'dci' : 'fiche',
     source_url: lienHttps(r.source_url),
+    lien_source: lienHttps(r.source_url) ?? pdf,
     confirme: r.statut === 'confirme',
     faits: (r.faits ?? []).map(f => ({
       type: f.type,
@@ -150,6 +155,32 @@ export function interactionsMobile(f: InteractionsFiche | null): { items: Intera
   }
 }
 
+export type AllergieMobile = {
+  code: string
+  /** libellé français de l'allergie (HDO) ; l'arabe n'existe pas encore côté site */
+  libelle: string
+  /** exact : la substance ; proche : rattachement à confirmer ; classe : par la classe ATC */
+  relation: AllergieMatch['relation']
+  niveau: AllergieMatch['niveau']
+  /** substance ou code ATC par lequel la fiche est concernée */
+  via: string
+  /** traduction française encore en brouillon */
+  brouillon: boolean
+}
+
+/** Allergies (HDO) dont la substance ou la classe ATC de la fiche est le déclencheur documenté. */
+export function allergiesMobile(f: AllergiesFiche | null): AllergieMobile[] {
+  if (!f) return []
+  return [...f.substance, ...f.classes].map(m => ({
+    code: m.allergie.code,
+    libelle: m.allergie.fr ?? m.allergie.en,
+    relation: m.relation,
+    niveau: m.niveau,
+    via: m.via,
+    brouillon: m.allergie.fr_statut !== 'relu',
+  }))
+}
+
 export type FicheMobileEntree = {
   med: MedicamentDetail
   lang: Lang
@@ -158,6 +189,9 @@ export type FicheMobileEntree = {
   interactions: InteractionsFiche | null
   entrantes: InteractionEntrante[]
   alternatifs: Enregistrement[]
+  allergies?: AllergiesFiche | null
+  /** voies d'administration EDQM de la fiche (code 200xxxxx), pour l'icône de forme */
+  voies?: TermeFiche[]
   siteUrl: string
 }
 
@@ -185,6 +219,7 @@ export function ficheMobile(e: FicheMobileEntree) {
       is_critical: !!med.is_critical,
       critical_class_therapeutique: med.critical_class_therapeutique ?? null,
       ppa: e.ppa,
+      voies_edqm: (e.voies ?? []).map(v => ({ code: v.code, libelle: (lang === 'ar' && v.ar) || v.fr || v.en })),
     },
     url: `${e.siteUrl}/medicament/${med.source}/${med.id}${lang === 'ar' ? '?lang=ar' : ''}`,
     rcps: e.rcps.map(r => rcpMobile(r, lang)).filter((r): r is RcpMobile => r !== null),
@@ -198,5 +233,6 @@ export function ficheMobile(e: FicheMobileEntree) {
       }))
       .filter(x => x.pdf_url !== null),
     alternatifs: autres,
+    allergies: allergiesMobile(e.allergies ?? null),
   }
 }
