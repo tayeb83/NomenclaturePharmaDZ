@@ -120,6 +120,45 @@ const endpoints: Endpoint[] = [
   "last_version": "2026-02"
 }`,
   },
+  {
+    method: 'GET',
+    path: '/api/medicament/{source}/{id}',
+    description: 'Fiche complète d\'un médicament : RCP (ANPP ou de référence) avec leurs faits relus, interactions du Thesaurus ANSM, interactions citées par d\'autres RCP, alternatives de même DCI.',
+    params: [
+      { name: 'source', type: 'string', required: true, description: 'enregistrement, retrait ou non_renouvele (champ « source » de /api/search)', example: 'enregistrement' },
+      { name: 'id', type: 'integer', required: true, description: 'Identifiant de la fiche (champ « id » de /api/search)', example: '1234' },
+      { name: 'lang', type: 'string', required: false, description: 'fr (défaut) ou ar', example: 'ar' },
+    ],
+    responseExample: `{
+  "api_version": 1,
+  "lang": "fr",
+  "medicament": { "source": "enregistrement", "id": 1234, "dci": "AMIODARONE", "nom_marque": "CORDARONE", "ppa": 412.5 },
+  "url": "https://www.dzair-pharma.net/medicament/enregistrement/1234",
+  "rcps": [{ "nom_commercial": "CORDARONE", "pdf_url": "https://rcp.anpp.dz/…pdf", "origine": "anpp", "faits": [{ "section": "4.6", "page": 3, "libelle": "…", "pdf_page_url": "…#page=3" }] }],
+  "interactions": { "version": "2023-09", "items": [{ "niveau": "contre_indication", "partenaire": "SIMVASTATINE", "risque": "…", "conduite": "…" }] },
+  "interactions_entrantes": [],
+  "alternatifs": []
+}`,
+  },
+  {
+    method: 'GET',
+    path: '/api/interactions',
+    description: 'Interactions entre deux médicaments ou substances, dans les deux sens (Thesaurus ANSM). Voir aussi /api/interactions/partenaires?a=… (tous les partenaires d\'un médicament) et /api/interactions/substances?q=… (choisir une substance).',
+    params: [
+      { name: 'a', type: 'string', required: true, description: 'Premier côté : « source:id » (présentation) ou « dci:SUBSTANCE »', example: 'enregistrement:1234' },
+      { name: 'b', type: 'string', required: true, description: 'Second côté, même format', example: 'dci:SIMVASTATINE' },
+      { name: 'lang', type: 'string', required: false, description: 'fr (défaut) ou ar', example: 'fr' },
+    ],
+    responseExample: `{
+  "api_version": 1,
+  "a": { "type": "marque", "libelle": "CORDARONE", "dci": "AMIODARONE" },
+  "b": { "type": "substance", "libelle": "SIMVASTATINE", "dci": "SIMVASTATINE" },
+  "meme_dci": false,
+  "retrait": false,
+  "thesaurus_connu": true,
+  "interactions": { "items": [{ "niveau": "contre_indication", "partenaire": "SIMVASTATINE", "risque": "…", "conduite": "…" }] }
+}`,
+  },
 ]
 
 const METHOD_COLORS: Record<string, { bg: string; text: string; border: string }> = {
