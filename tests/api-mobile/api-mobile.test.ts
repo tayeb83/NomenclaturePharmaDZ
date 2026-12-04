@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ficheMobile, interactionsMobile, lienHttps, parseFicheParams, parseLang, rcpMobile } from '../../lib/api-mobile-core.ts'
+import { allergiesMobile, ficheMobile, interactionsMobile, lienHttps, parseFicheParams, parseLang, rcpMobile } from '../../lib/api-mobile-core.ts'
 
 const PDF = 'https://rcp.anpp.dz/storage/rcp-pdfs/lab/abc.pdf'
 
@@ -86,4 +86,31 @@ test('fiche complète : alternatives sans la fiche elle-même, PPA, libellé ATC
   assert.equal(out.interactions_entrantes[0].substance, 'DIGOXINE')
   assert.equal(out.url, 'https://www.dzair-pharma.net/medicament/enregistrement/7?lang=ar')
   assert.doesNotThrow(() => JSON.stringify(out))
+})
+
+test('RCP : un seul lien, la page de l\'éditeur si elle est connue, sinon le document', () => {
+  assert.equal(rcpMobile(rcp, 'fr')!.lien_source, PDF)
+  const ref = { ...rcp, origine: 'reference', pdf_url: 'https://ema.europa.eu/doc.pdf', source_url: 'https://ema.europa.eu/epar' }
+  assert.equal(rcpMobile(ref, 'fr')!.lien_source, 'https://ema.europa.eu/epar')
+  assert.equal(rcpMobile({ ...ref, source_url: 'http://pas-https.example' }, 'fr')!.lien_source, 'https://ema.europa.eu/doc.pdf')
+})
+
+test('allergies de la fiche : substance puis classe, libellé français, brouillon signalé', () => {
+  const a = (code: string, fr: string | null, statut: string) => ({ code, en: 'x allergy', fr, fr_statut: statut } as any)
+  const out = allergiesMobile({
+    substance: [{ allergie: a('0040001', 'allergie à l\'amoxicilline', 'relu'), relation: 'exact', niveau: 'substance', via: 'amoxicilline' }],
+    classes: [{ allergie: a('0060520', null, 'absent'), relation: 'classe', niveau: 'classe', via: 'J01CA' }],
+    excipients: [],
+  } as any)
+  assert.deepEqual(out.map(x => [x.code, x.relation, x.via, x.brouillon]), [['0040001', 'exact', 'amoxicilline', false], ['0060520', 'classe', 'J01CA', true]])
+  assert.equal(out[1].libelle, 'x allergy')
+  assert.deepEqual(allergiesMobile(null), [])
+})
+
+test('voies EDQM de la fiche et liste vide par défaut', () => {
+  const base = { med, lang: 'fr' as const, ppa: null, rcps: [], interactions: null, entrantes: [], alternatifs: [], siteUrl: 'https://x' }
+  assert.deepEqual(ficheMobile(base).medicament.voies_edqm, [])
+  assert.deepEqual(ficheMobile(base).allergies, [])
+  const v = ficheMobile({ ...base, lang: 'ar', voies: [{ code: '20053000', fr: 'Voie orale', en: 'Oral use', ar: 'عن طريق الفم', ar_relu: true } as any] })
+  assert.deepEqual(v.medicament.voies_edqm, [{ code: '20053000', libelle: 'عن طريق الفم' }])
 })
