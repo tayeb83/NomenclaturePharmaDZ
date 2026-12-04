@@ -9,8 +9,8 @@ import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { cleLibelle, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isSafeHttpsUrl, libelleDe, lignesEssentiel, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
-import { analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, promptIa, promptTraductionAr, validerFait, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
+import { cleLibelle, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isHostedCopyUrl, isOfficialReferenceUrl, isSafeHttpsUrl, libelleDe, lignesEssentiel, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
+import { analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, promptIa, promptTraductionAr, validerFait, validerLiens, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
 
 const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
   id: 1, section: '4.6', page: 3, gravite: null, cible_type: null, cible: null, population: null, ...o,
@@ -28,6 +28,28 @@ test('RCP de référence : adresse https sans identifiants seulement', () => {
   assert.equal(isDisplayableRcp({ pdf_url: 'https://ema.europa.eu/a.pdf', origine: 'reference' }), true)
 })
 
+test('RCP de référence : jamais de copie hébergée, toujours le lien de l\'éditeur', () => {
+  for (const copie of [
+    'https://x.public.blob.vercel-storage.com/rcp/a.pdf', 'https://drive.google.com/file/d/1/view',
+    'https://www.dropbox.com/s/a/rcp.pdf', 'https://dwadz.vercel.app/rcp.pdf',
+  ]) {
+    assert.equal(isHostedCopyUrl(copie), true, copie)
+    assert.equal(isOfficialReferenceUrl(copie), false, copie)
+    assert.equal(isDisplayableRcp({ pdf_url: copie, origine: 'reference' }), false, copie)
+    assert.throws(() => validerLiens({ pdf_url: copie }), /Copie hébergée/, copie)
+  }
+  for (const officiel of [
+    'https://base-donnees-publique.medicaments.gouv.fr/affichageDoc.php?specid=60234100&typedoc=R',
+    'https://www.ema.europa.eu/fr/documents/product-information/x-epar-product-information_fr.pdf',
+    'https://notvercel-storage.com/a.pdf',
+  ]) {
+    assert.equal(isOfficialReferenceUrl(officiel), true, officiel)
+    assert.deepEqual(validerLiens({ pdf_url: officiel }), { pdf_url: officiel, source_url: null })
+  }
+  assert.throws(() => validerLiens({ pdf_url: 'https://ema.europa.eu/a.pdf', source_url: 'https://drive.google.com/x' }), /Copie hébergée/)
+  assert.throws(() => validerLiens({ pdf_url: '' }), /Lien du RCP manquant/)
+})
+
 test('validerReference : champs obligatoires, DCI normalisées, fiches dédoublonnées', () => {
   const ok = validerReference({
     nom_commercial: '  GLUCOPHAGE 850 mg ', source_type: 'ansm', pdf_url: 'https://x.fr/rcp.pdf',
@@ -39,7 +61,7 @@ test('validerReference : champs obligatoires, DCI normalisées, fiches dédoublo
   assert.deepEqual(ok.fiches, [{ n_enreg: '001/A', code: 'C1' }])
   assert.equal(ok.source_url, null)
   const base = { nom_commercial: 'X 1', source_type: 'ema', pdf_url: 'https://x.fr/a.pdf', dcis: ['A'], depose_par: 'Dr M' }
-  assert.throws(() => validerReference({ ...base, pdf_url: 'http://x.fr/a.pdf' }), /PDF manquant/)
+  assert.throws(() => validerReference({ ...base, pdf_url: 'http://x.fr/a.pdf' }), /Lien du RCP manquant/)
   assert.throws(() => validerReference({ ...base, source_type: 'wikipedia' }), /Source invalide/)
   assert.throws(() => validerReference({ ...base, dcis: [] }), /médicament ou à une substance/)
   // rattaché à un médicament : les substances se déduisent de la fiche, aucune DCI n'est exigée
@@ -268,13 +290,13 @@ async function addFait(n: number, o: { type: string; libelle: string; status?: s
 test('admin : un RCP de référence se crée avec ses substances, et ses faits entrent en brouillon', { skip }, async () => {
   const admin = await import('../../lib/rcp-admin.ts')
   const id = await admin.createReference({
-    nom_commercial: 'GLUCOPHAGE 850 mg', source_type: 'ansm', pdf_url: 'https://x.public.blob.vercel-storage.com/rcp/g.pdf',
+    nom_commercial: 'GLUCOPHAGE 850 mg', source_type: 'ansm', pdf_url: 'https://base-donnees-publique.medicaments.gouv.fr/affichageDoc.php?specid=60234100&typedoc=R',
     source_url: 'https://base-donnees-publique.medicaments.gouv.fr/x', version_texte: '03/2025', dcis: ['metformine'], depose_par: 'Dr M',
   })
   const [doc] = (await pool.query('SELECT origine, source_type, depose_par FROM rcp_documents WHERE rcp_id = $1', [id])).rows
   assert.deepEqual(doc, { origine: 'reference', source_type: 'ansm', depose_par: 'Dr M' })
   assert.deepEqual((await pool.query('SELECT dci FROM rcp_dci WHERE rcp_id = $1', [id])).rows, [{ dci: 'METFORMINE' }])
-  await assert.rejects(admin.createReference({ nom_commercial: 'Y', source_type: 'ansm', pdf_url: 'https://x.public.blob.vercel-storage.com/rcp/g.pdf', dcis: ['A'], depose_par: 'M' }), /Produit|déjà/)
+  await assert.rejects(admin.createReference({ nom_commercial: 'Y', source_type: 'ansm', pdf_url: 'https://base-donnees-publique.medicaments.gouv.fr/affichageDoc.php?specid=60234100&typedoc=R', dcis: ['A'], depose_par: 'M' }), /Produit|déjà/)
 
   const fid = await admin.addFait(id, { type: 'conduite', page: 4, libelle: 'Pas d\'effet', feu: 'vert' })
   const [f] = (await pool.query('SELECT status, section, feu, portee FROM rcp_faits WHERE id = $1', [fid])).rows

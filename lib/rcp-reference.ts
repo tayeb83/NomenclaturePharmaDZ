@@ -9,7 +9,7 @@
  */
 
 import {
-  FAIT_TYPES, FREQUENCES, SOURCE_TYPES, cleDci, isSafeHttpsUrl,
+  FAIT_TYPES, FREQUENCES, SOURCE_TYPES, cleDci, isHostedCopyUrl, isOfficialReferenceUrl,
   type FaitType, type Feu, type Frequence, type Gravite, type Population, type Portee, type SourceType,
 } from './rcp-core.ts'
 
@@ -61,15 +61,27 @@ export type ReferenceSaisie = {
   depose_par: string
 }
 
+/**
+ * Liens d'un RCP de référence. Aucun PDF n'est stocké par DwaDZ : le lien pointe
+ * chez l'éditeur (ANSM, EMA, ANPP, laboratoire), qui sert toujours la version en
+ * vigueur. Une copie (Vercel Blob, Drive, Dropbox…) est refusée.
+ */
+export function validerLiens(input: Record<string, unknown>): { pdf_url: string; source_url: string | null } {
+  const pdf = typeof input.pdf_url === 'string' ? input.pdf_url.trim() : ''
+  if (isHostedCopyUrl(pdf)) throw new RcpSaisieError('Copie hébergée refusée : collez le lien officiel du RCP (ANSM, EMA, ANPP, laboratoire), qui suit toujours la version en vigueur.')
+  if (!isOfficialReferenceUrl(pdf) || pdf.length > 1000) throw new RcpSaisieError('Lien du RCP manquant : collez son adresse https officielle.')
+  const sourceUrl = typeof input.source_url === 'string' ? input.source_url.trim() : ''
+  if (sourceUrl && isHostedCopyUrl(sourceUrl)) throw new RcpSaisieError('Copie hébergée refusée pour la page source : donnez la page officielle.')
+  if (sourceUrl && (!isOfficialReferenceUrl(sourceUrl) || sourceUrl.length > 1000)) throw new RcpSaisieError('Adresse de la source invalide (https attendu).')
+  return { pdf_url: pdf, source_url: sourceUrl || null }
+}
+
 /** Contrôle le formulaire « Ajouter un RCP de référence ». */
 export function validerReference(input: Record<string, unknown>): ReferenceSaisie {
   const nom = cleanText(input.nom_commercial, 140)
   if (!nom || nom.length < 2) throw new RcpSaisieError('Produit de référence manquant (2 à 140 caractères).')
   const source_type = oneOf(input.source_type, SOURCE_TYPES, 'Source', false)!
-  const pdf = typeof input.pdf_url === 'string' ? input.pdf_url.trim() : ''
-  if (!isSafeHttpsUrl(pdf) || pdf.length > 1000) throw new RcpSaisieError('PDF manquant : déposez le fichier ou collez son adresse https.')
-  const sourceUrl = typeof input.source_url === 'string' ? input.source_url.trim() : ''
-  if (sourceUrl && (!isSafeHttpsUrl(sourceUrl) || sourceUrl.length > 1000)) throw new RcpSaisieError('Adresse de la source invalide (https attendu).')
+  const { pdf_url: pdf, source_url } = validerLiens(input)
 
   const { dcis, fiches } = lireCibles(input)
   // médicament(s) : les substances se déduisent des fiches ; substance : au moins une DCI
@@ -83,7 +95,7 @@ export function validerReference(input: Record<string, unknown>): ReferenceSaisi
     laboratoire: optText(input.laboratoire, 140, 'Laboratoire'),
     source_type,
     pdf_url: pdf,
-    source_url: sourceUrl || null,
+    source_url,
     version_texte: optText(input.version_texte, 40, 'Version'),
     dcis,
     fiches,
