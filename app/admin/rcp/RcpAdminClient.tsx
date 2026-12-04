@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
-import { FaitForm, ImportIa, RattachementEditor, ReferenceForm, SOURCES, TraductionAr } from './ReferenceForms'
+import { FaitForm, ImportIa, LiensReferenceEditor, RattachementEditor, ReferenceForm, SOURCES, TraductionAr, estCopieHebergee } from './ReferenceForms'
 import { ApercuRcp } from './ApercuRcp'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
@@ -221,7 +221,7 @@ export function RcpAdminClient() {
                   fontSize: 12.5, background: d.rcp_id === sel ? '#e0f2fe' : 'transparent', fontFamily: 'inherit',
                 }}>
                   {d.origine === 'reference' && <span style={{ background: '#0f172a', color: 'white', borderRadius: 4, padding: '0 5px', fontSize: 10.5, fontWeight: 700, marginRight: 5 }}>{sourceLabel(d.source_type)}</span>}
-                  <strong>{d.nom_commercial}</strong>{d.retire ? ' 🔴' : d.faits_masques ? ' 🟠' : ''}
+                  <strong>{d.nom_commercial}</strong>{d.retire ? ' 🔴' : d.faits_masques ? ' 🟠' : ''}{d.origine === 'reference' && estCopieHebergee(d.pdf_url) ? ' ⚠️ copie' : ''}
                   <div style={{ color: '#64748b' }}>{d.laboratoire_anpp}{d.laboratoire_anpp ? ' · ' : ''}{d.origine === 'reference' && !d.nb_fiches ? `DCI ${d.dcis.join(', ')}` : `${d.nb_fiches} fiche(s)`} · 📝 {d.nb_brouillon} ✅ {d.nb_publie}</div>
                 </button>
               ))}
@@ -234,7 +234,7 @@ export function RcpAdminClient() {
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
                   <strong style={{ fontSize: 16 }}>{doc.nom_commercial}</strong>
                   <span style={{ fontSize: 12.5, color: '#64748b' }}>{doc.laboratoire_anpp} · version du texte : {doc.version_texte || 'non lue'}</span>
-                  <a href={doc.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>PDF ↗</a>
+                  <a href={doc.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>RCP ↗</a>
                   {doc.source_url && <a href={doc.source_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>Page source ↗</a>}
                 </div>
                 {doc.origine === 'reference' && (
@@ -255,6 +255,11 @@ export function RcpAdminClient() {
                   )}
                 </div>
 
+                {doc.origine === 'reference' && (
+                  <div style={{ marginBottom: 12 }}>
+                    <LiensReferenceEditor key={`${doc.rcp_id}|${doc.pdf_url}`} rcp={doc.rcp_id} source={doc.source_type} pdfUrl={doc.pdf_url} sourceUrl={doc.source_url} onSaved={() => { load() }} />
+                  </div>
+                )}
                 <div style={{ marginBottom: 12 }}>
                   <RattachementEditor key={doc.rcp_id} rcp={doc.rcp_id} onSaved={() => { load() }} />
                 </div>

@@ -94,9 +94,36 @@ export function isSafeHttpsUrl(url: string | null | undefined): boolean {
   }
 }
 
-/** Le PDF d'un document peut-il devenir un lien ? ANPP : le portail seulement ; référence : https. */
+/**
+ * Hébergeurs de COPIES (Vercel Blob, partages de fichiers) : un RCP n'y est jamais
+ * pointé. Une copie se fige à sa date de dépôt, alors que le lien de l'éditeur
+ * (ANSM, EMA, ANPP, laboratoire) suit toujours la version en vigueur.
+ */
+const HEBERGEURS_DE_COPIES = [
+  'vercel-storage.com', 'vercel.app', 'drive.google.com', 'docs.google.com', 'googleusercontent.com',
+  'dropbox.com', 'dropboxusercontent.com', 'onedrive.live.com', '1drv.ms', 'sharepoint.com',
+  'wetransfer.com', 'we.tl', 'mediafire.com', 'box.com',
+]
+
+/** L'adresse désigne-t-elle une copie hébergée (et non le document de l'éditeur) ? */
+export function isHostedCopyUrl(url: string | null | undefined): boolean {
+  if (!url) return false
+  try {
+    const h = new URL(url).hostname.toLowerCase()
+    return HEBERGEURS_DE_COPIES.some(d => h === d || h.endsWith(`.${d}`))
+  } catch {
+    return false
+  }
+}
+
+/** Lien d'un RCP de référence : https, sans identifiants, chez l'éditeur (jamais une copie hébergée). */
+export function isOfficialReferenceUrl(url: string | null | undefined): boolean {
+  return isSafeHttpsUrl(url) && !isHostedCopyUrl(url)
+}
+
+/** Le document peut-il devenir un lien ? ANPP : le portail seulement ; référence : le site de l'éditeur. */
 export function isDisplayableRcp(d: { pdf_url: string; origine?: string | null }): boolean {
-  return d.origine === 'reference' ? isSafeHttpsUrl(d.pdf_url) : isOfficialRcpUrl(d.pdf_url)
+  return d.origine === 'reference' ? isOfficialReferenceUrl(d.pdf_url) : isOfficialRcpUrl(d.pdf_url)
 }
 
 /** Lien vers une page précise du PDF (les lecteurs PDF des navigateurs comprennent #page=). */

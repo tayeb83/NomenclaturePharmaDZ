@@ -943,7 +943,10 @@ ou retirer un laboratoire ou un document, avec effet immédiat. Tests : `npm run
 
 Pour une substance **sans RCP ANPP**, l'admin dépose un **RCP de référence** (ANSM/BDPM, EMA/EPAR, laboratoire…) :
 **/admin/rcp → Ajouter un RCP de référence**. On choisit la ou les DCI de la nomenclature, le produit de référence,
-la source, la date de révision, et le PDF (déposé sur Vercel Blob, 4 Mo maximum, ou adresse https officielle).
+la source, la date de révision, et le **lien officiel** du RCP. Aucun PDF n'est stocké (ni Vercel Blob ni ailleurs) : le lien
+pointe chez l'éditeur (page RCP de la BDPM, « product information » de l'EPAR, site du laboratoire…), qui sert toujours la
+version en vigueur. Une copie hébergée (Vercel Blob, Drive, Dropbox…) est refusée à la saisie et n'est pas affichée sur le site ;
+un ancien RCP déposé ainsi est marqué « ⚠️ copie » dans l'admin, où « Changer le lien officiel » le rétablit.
 **Rattacher à** : un ou des **médicaments** (recherche dans l'admin par nom commercial, DCI ou n° d'enregistrement ;
 les substances se déduisent des fiches), ou une **substance** entière. Le rattachement se change après coup dans la fiche
 du RCP (panneau « Rattaché à »). Un médicament retiré passe en « rejeté », jamais supprimé, pour qu'un ré-import ANPP ne le

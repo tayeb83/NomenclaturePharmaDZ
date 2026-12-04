@@ -9,8 +9,10 @@
 -- Portée restreinte : s'il a des lignes dans rcp_fiches (statut 'confirme'),
 -- il ne s'affiche que sur ces fiches.
 --
--- Même règle que pour l'ANPP : rien n'est recopié. On garde le PDF (Vercel Blob
--- ou adresse officielle), la source, la version, et des faits courts relus.
+-- Même règle que pour l'ANPP : rien n'est recopié ni stocké. pdf_url est le lien
+-- OFFICIEL de l'éditeur (BDPM, EPAR, site du laboratoire…), qui sert toujours la
+-- version en vigueur ; une copie hébergée (Vercel Blob, Drive…) est refusée à la
+-- saisie et n'est pas affichée. On garde la source, la version et des faits relus.
 --
 -- Faits :
 --   feu       vert | orange | rouge : le feu affiché (grossesse, conduite, rein).

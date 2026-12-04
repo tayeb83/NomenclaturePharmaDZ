@@ -4,7 +4,7 @@ import { checkAdminAuth } from '@/lib/admin-auth'
 import { RCP_TAG } from '@/lib/rcp'
 import {
   AdminError, addFait, appliquerTraductionsAr, createReference, getRattachement, idFait, importFaitsIa, searchMedicaments, setRattachement, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
-  searchDcis, setDocumentFlags, setLaboratoireFlags, setReglage, tablesState, updateFait,
+  searchDcis, setDocumentFlags, setLaboratoireFlags, setLiensReference, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
 
 const unauthorized = () => NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions (corps JSON { action, … }) : reglage, fait, publier_brouillons,
- * document, laboratoire, actualiser, creer_reference, ajouter_fait, importer_ia, faits_masse, rattachement, traduire_ar. Chaque écriture vide le cache des fiches.
+ * document, laboratoire, actualiser, creer_reference, liens_reference, ajouter_fait, importer_ia, faits_masse, rattachement, traduire_ar. Chaque écriture vide le cache des fiches.
  */
 export async function POST(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
@@ -85,6 +85,11 @@ export async function POST(request: NextRequest) {
       case 'creer_reference':
         if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
         result = { rcp: await createReference(body) }
+        break
+      case 'liens_reference':
+        if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')
+        if (!(await tablesState()).reference) throw new AdminError('Appliquez d\'abord sql/43_rcp_reference.sql.')
+        result = { documents: await setLiensReference(body.rcp, body) }
         break
       case 'importer_ia':
         if (!isUuid(body.rcp)) throw new AdminError('Identifiant invalide.')

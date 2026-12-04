@@ -14,6 +14,72 @@ const pill = (on: boolean): React.CSSProperties => ({
   ...btn(on ? '#e0f2fe' : 'white', on ? '#075985' : '#0f172a', on ? '#38bdf8' : '#cbd5e1'), textTransform: 'none', letterSpacing: 0,
 })
 
+/** Où trouver le lien permanent du RCP, par source : DwaDZ ne stocke aucun PDF. */
+export const LIEN_CONSEIL: Record<string, string> = {
+  ansm: 'BDPM : lien de la page RCP du médicament (avec son specid), pas un PDF téléchargé : la BDPM sert toujours la version en vigueur.',
+  ema: 'EMA : lien « Product information » de l\'EPAR (…-epar-product-information_fr.pdf), mis à jour par l\'EMA à chaque révision.',
+  anpp: 'ANPP : lien du document sur le site de l\'ANPP.',
+  laboratoire: 'Laboratoire : lien publié sur le site du titulaire (pas une pièce jointe ni un partage Drive).',
+  autre: 'Lien de l\'éditeur du document.',
+}
+
+/** Copie hébergée (Vercel Blob, Drive, Dropbox…) : refusée, le serveur fait le même contrôle. */
+export const estCopieHebergee = (url: string) =>
+  /^https?:\/\/([^/?#]*\.)?(vercel-storage\.com|vercel\.app|drive\.google\.com|docs\.google\.com|googleusercontent\.com|dropbox\.com|dropboxusercontent\.com|onedrive\.live\.com|1drv\.ms|sharepoint\.com|wetransfer\.com|we\.tl|mediafire\.com|box\.com)([/:?#]|$)/i.test(url.trim())
+
+/** Saisie du lien officiel du RCP, avec le conseil propre à la source. */
+export function LienOfficiel({ source, pdfUrl, setPdfUrl }: { source: string; pdfUrl: string; setPdfUrl: (v: string) => void }) {
+  const copie = estCopieHebergee(pdfUrl)
+  return (
+    <div style={{ border: '2px dashed #cbd5e1', borderRadius: 10, padding: 12, display: 'grid', gap: 8, background: '#fbfcfd' }}>
+      <div style={{ fontSize: 13 }}>
+        <strong>🔗 Lien officiel du RCP</strong>{' '}
+        <span style={{ color: '#64748b' }}>Aucun PDF n'est stocké : le lien pointe chez l'éditeur, qui sert toujours la version à jour. {LIEN_CONSEIL[source] ?? ''}</span>
+      </div>
+      <input style={input} value={pdfUrl} onChange={e => setPdfUrl(e.target.value.trim())} placeholder="https://base-donnees-publique.medicaments.gouv.fr/…" />
+      {copie && <span style={{ fontSize: 12.5, color: '#b91c1c' }}>Copie hébergée refusée : donnez le lien de l'éditeur (ANSM, EMA, ANPP, laboratoire).</span>}
+      {pdfUrl && /^https:\/\//.test(pdfUrl) && !copie && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 12.5 }}>Vérifier le lien ↗</a>}
+    </div>
+  )
+}
+
+/** Lien d'un RCP de référence existant : le remplacer (copie hébergée → lien officiel, nouvelle adresse de l'éditeur). */
+export function LiensReferenceEditor({ rcp, source, pdfUrl, sourceUrl, onSaved }: { rcp: string; source: string | null; pdfUrl: string; sourceUrl: string | null; onSaved: () => void }) {
+  const copie = estCopieHebergee(pdfUrl)
+  const [edit, setEdit] = useState(copie)
+  const [lien, setLien] = useState(copie ? '' : pdfUrl)
+  const [page, setPage] = useState(sourceUrl ?? '')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function save() {
+    setBusy(true); setMsg('')
+    try { await post({ action: 'liens_reference', rcp, pdf_url: lien, source_url: page }); setMsg('Lien mis à jour.'); setEdit(false); onSaved() }
+    catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      {copie && (
+        <p style={{ margin: 0, fontSize: 12.5, color: '#b91c1c', background: '#fef2f2', borderRadius: 6, padding: '6px 9px' }}>
+          Ce RCP pointe vers une copie hébergée : il n'est plus affiché sur le site. Collez le lien officiel pour le rétablir.
+        </p>
+      )}
+      {!edit ? (
+        <div><button style={btn('white')} onClick={() => setEdit(true)}>Changer le lien officiel</button>{msg && <span style={{ fontSize: 13, marginLeft: 8 }}>{msg}</span>}</div>
+      ) : (
+        <>
+          <LienOfficiel source={source ?? 'autre'} pdfUrl={lien} setPdfUrl={setLien} />
+          <label style={lbl}>Page officielle du document (facultatif)<input style={input} value={page} onChange={e => setPage(e.target.value.trim())} /></label>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !/^https:\/\//.test(lien) || estCopieHebergee(lien) || estCopieHebergee(page)} onClick={save}>Enregistrer le lien</button>
+            {!copie && <button style={btn('white')} disabled={busy} onClick={() => { setEdit(false); setLien(pdfUrl); setPage(sourceUrl ?? '') }}>Annuler</button>}
+            {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 export const SOURCES = [
   { v: 'ansm', label: 'ANSM · BDPM', hint: 'base-donnees-publique.medicaments.gouv.fr (Licence Ouverte)' },
   { v: 'ema', label: 'EMA · EPAR', hint: 'ema.europa.eu (réutilisation autorisée, source citée)' },
@@ -174,19 +240,6 @@ export function ReferenceForm({ auteur, setAuteur, onCreated }: { auteur: string
     setFiches(v)
   }
 
-  async function upload(file: File) {
-    setBusy(true); setMsg('')
-    try {
-      const fd = new FormData()
-      fd.append('file', file)
-      fd.append('name', nom || file.name.replace(/\.pdf$/i, ''))
-      const res = await fetch('/api/admin/rcp/upload', { method: 'POST', body: fd })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(json.error || 'Échec de l\'envoi')
-      setPdfUrl(json.url); setMsg('PDF déposé.')
-    } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
-  }
-
   async function submit() {
     setBusy(true); setMsg('')
     try {
@@ -203,7 +256,8 @@ export function ReferenceForm({ auteur, setAuteur, onCreated }: { auteur: string
   }
 
   const cibleOk = cible === 'medicament' ? fiches.length > 0 : dcis.length > 0
-  const pret = cibleOk && nom.trim().length >= 2 && /^https:\/\//.test(pdfUrl) && auteur.trim()
+  const copie = estCopieHebergee(pdfUrl) || estCopieHebergee(sourceUrl)
+  const pret = cibleOk && nom.trim().length >= 2 && /^https:\/\//.test(pdfUrl) && !copie && auteur.trim()
 
   return (
     <div style={{ display: 'grid', gap: 12 }}>
@@ -227,20 +281,13 @@ export function ReferenceForm({ auteur, setAuteur, onCreated }: { auteur: string
       </div>
       <label style={lbl}>Page officielle du document (facultatif)<input style={input} value={sourceUrl} onChange={e => setSourceUrl(e.target.value)} placeholder="https://base-donnees-publique.medicaments.gouv.fr/…" /></label>
 
-      <div style={{ border: '2px dashed #cbd5e1', borderRadius: 10, padding: 12, display: 'grid', gap: 8, background: '#fbfcfd' }}>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
-          <strong>📄 PDF</strong>
-          <input type="file" accept="application/pdf" disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) upload(f) }} />
-          <span style={{ color: '#64748b' }}>4 Mo maximum (Vercel Blob), ou collez l'adresse https du PDF officiel :</span>
-        </div>
-        <input style={input} value={pdfUrl} onChange={e => setPdfUrl(e.target.value.trim())} placeholder="https://…/rcp.pdf" />
-        {pdfUrl && /^https:\/\//.test(pdfUrl) && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 12.5 }}>Vérifier le PDF ↗</a>}
-      </div>
+      <LienOfficiel source={source} pdfUrl={pdfUrl} setPdfUrl={setPdfUrl} />
 
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button style={btn('#0f172a', 'white', '#0f172a')} disabled={busy || !pret} onClick={submit}>Créer le RCP</button>
         {!cibleOk && <span style={{ fontSize: 12.5, color: '#b45309' }}>Choisissez {cible === 'medicament' ? 'au moins un médicament' : 'au moins une substance'}.</span>}
         {!auteur.trim() && <span style={{ fontSize: 12.5, color: '#b45309' }}>Renseignez votre nom (dépôt tracé).</span>}
+        {estCopieHebergee(sourceUrl) && <span style={{ fontSize: 12.5, color: '#b91c1c' }}>Page source : copie hébergée refusée.</span>}
         {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
       </div>
     </div>
@@ -454,7 +501,7 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
         <div><strong>1.</strong> Copiez le prompt et donnez-le à l'IA (Claude, ChatGPT…) avec le PDF du RCP.</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button style={btn('#3730a3', 'white', '#3730a3')} onClick={copier}>📋 Copier le prompt</button>
-          <a href={doc.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>Télécharger le PDF ↗</a>
+          <a href={doc.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>Ouvrir le RCP officiel ↗</a>
           <button style={btn()} onClick={() => setShowPrompt(!showPrompt)}>{showPrompt ? 'Masquer' : 'Voir'} le prompt</button>
           {copie && <span style={{ color: '#475569' }}>{copie}</span>}
         </div>

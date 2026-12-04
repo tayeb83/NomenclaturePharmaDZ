@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { getPool, query, queryOne } from './db.ts'
 import type { FaitType } from './rcp-core.ts'
-import { RcpSaisieError, analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, validerFait, validerRattachement, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
+import { RcpSaisieError, analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, validerFait, validerLiens, validerRattachement, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
 
 export type AdminReglages = { liens: boolean; faits: boolean }
 
@@ -273,6 +273,19 @@ export function fichesDeDcis(dcis: string[]): Promise<FicheChoix[]> {
      ORDER BY n_enreg, COALESCE(btrim(code), ''), nom_marque LIMIT 400`,
     [keys]
   )
+}
+
+/** Remplace le lien d'un RCP de référence (et sa page source) par l'adresse officielle. */
+export async function setLiensReference(rcpId: string, input: Record<string, unknown>): Promise<number> {
+  let l
+  try { l = validerLiens(input) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
+  const rows = await query(
+    `UPDATE rcp_documents SET pdf_url = $2, source_url = $3, updated_at = NOW()
+     WHERE rcp_id = $1 AND origine = 'reference' RETURNING rcp_id`,
+    [rcpId, l.pdf_url, l.source_url]
+  )
+  if (!rows.length) throw new AdminError('RCP de référence introuvable (le lien d\'un RCP ANPP vient du portail).')
+  return rows.length
 }
 
 /** Crée un RCP de référence : document, substances, et fiches si la portée est restreinte. Renvoie son identifiant. */
