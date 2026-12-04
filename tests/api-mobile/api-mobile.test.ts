@@ -1,0 +1,89 @@
+/**
+ * API JSON de l'application mobile : paramètres, liens, assemblage de la fiche.
+ *   npm run test:api-mobile
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ficheMobile, interactionsMobile, lienHttps, parseFicheParams, parseLang, rcpMobile } from '../../lib/api-mobile-core.ts'
+
+const PDF = 'https://rcp.anpp.dz/storage/rcp-pdfs/lab/abc.pdf'
+
+const med = {
+  source: 'enregistrement', id: 7, n_enreg: '01/23 A 001/123', code: '1', dci: 'AMIODARONE', nom_marque: 'CORDARONE',
+  forme: 'COMPRIME', dosage: '200MG', conditionnement: 'B/30', liste: 'I', prescription: null, obs: null, labo: 'SANOFI',
+  pays: 'FRANCE', date_init: null, date_final: null, type_prod: 'RE', statut: 'I', stabilite: null, annee: 2025,
+  source_version: null, is_new_vs_previous: null, date_retrait: null, motif_retrait: null, code_atc: 'C01BD01',
+  atc_label_fr: 'amiodarone', atc_label_en: 'amiodarone', atc_label_ar: 'أميودارون',
+} as any
+
+const rcp = {
+  rcp_id: 'r1', nom_commercial: 'CORDARONE', pdf_url: PDF, laboratoire_anpp: 'SANOFI', version_texte: '2024', statut: 'confirme',
+  dosage: '200MG', origine: 'anpp', rattachement: 'fiche', source_url: null,
+  faits: [{ id: 1, type: 'grossesse', section: '4.6', page: 3, libelle: 'Déconseillé', libelle_ar: 'غير مستحسن', gravite: 'deconseillee', cible_type: null, cible: null, population: null, feu: 'rouge', epingle: true }],
+} as any
+
+const fiche = {
+  items: [{
+    id: 11, niveau: 'contre_indication', niveaux: ['contre_indication'], partenaire: 'SIMVASTATINE', partenaire_origine: null,
+    partenaire_est_classe: false, risque: 'Rhabdomyolyse', conduite: 'CI', langue: 'fr', relue: null, mecanisme: null,
+    mecanisme_langue: 'fr', source: null, page: 12, substance: 'AMIODARONE', via_classe: null,
+  }],
+  partenaires: { 11: { dci: 'SIMVASTATINE', en_nomenclature: true, membres: [], membres_total: 0 } },
+  substances: ['AMIODARONE'], classes: [], version: '2023-09', repli_fr: false, noms_ar: {},
+} as any
+
+test('langue : arabe ou français par défaut', () => {
+  assert.equal(parseLang('ar'), 'ar')
+  for (const v of ['fr', 'en', '', null, undefined, 'AR']) assert.equal(parseLang(v as any), 'fr')
+})
+
+test('paramètres de fiche validés', () => {
+  assert.deepEqual(parseFicheParams('enregistrement', '12'), { source: 'enregistrement', id: 12 })
+  assert.deepEqual(parseFicheParams('retrait', '1'), { source: 'retrait', id: 1 })
+  for (const [s, i] of [['enregistrement', '0'], ['enregistrement', '-1'], ['enregistrement', '1.5'], ['autre', '3'],
+    ['enregistrement', '1234567890'], ['enregistrement', ''], [null, '3'], ['__proto__', '3']]) {
+    assert.equal(parseFicheParams(s as any, i as any), null, `${s}/${i}`)
+  }
+})
+
+test('seuls les liens https sans identifiants passent', () => {
+  assert.equal(lienHttps(PDF), PDF)
+  for (const bad of ['http://rcp.anpp.dz/x.pdf', 'javascript:alert(1)', 'data:application/pdf;base64,AA', 'https://u:p@x.dz/a.pdf', '/x.pdf', '', null, undefined]) {
+    assert.equal(lienHttps(bad as any), null, String(bad))
+  }
+})
+
+test('RCP : lien vers la page du fait, libellé arabe si disponible', () => {
+  const fr = rcpMobile(rcp, 'fr')!
+  assert.equal(fr.confirme, true)
+  assert.equal(fr.faits[0].libelle, 'Déconseillé')
+  assert.equal(fr.faits[0].pdf_page_url, `${PDF}#page=3`)
+  assert.equal(rcpMobile(rcp, 'ar')!.faits[0].libelle, 'غير مستحسن')
+  assert.equal(rcpMobile({ ...rcp, pdf_url: 'http://evil.example/x.pdf' }, 'fr'), null)
+})
+
+test('interactions à plat avec la DCI du partenaire', () => {
+  const r = interactionsMobile(fiche)
+  assert.equal(r.version, '2023-09')
+  assert.equal(r.items[0].partenaire_dci, 'SIMVASTATINE')
+  assert.equal(r.items[0].source, 'ANSM')
+  assert.deepEqual(interactionsMobile(null), { items: [], version: null, repli_fr: false })
+})
+
+test('fiche complète : alternatives sans la fiche elle-même, PPA, libellé ATC arabe', () => {
+  const alt = (id: number) => ({ id, n_enreg: 'x', code: null, dci: 'AMIODARONE', nom_marque: `ALT${id}`, forme: null, dosage: null } as any)
+  const out = ficheMobile({
+    med, lang: 'ar', ppa: 412.5, rcps: [rcp, { ...rcp, pdf_url: 'ftp://x' }], interactions: fiche,
+    entrantes: [{ id: 1, rcp_id: 'r2', section: '4.5', page: 4, gravite: 'precaution', nom_commercial: 'X', laboratoire_anpp: null, pdf_url: PDF, source_dci: 'DIGOXINE' }] as any,
+    alternatifs: [alt(7), alt(8)], siteUrl: 'https://www.dzair-pharma.net',
+  })
+  assert.equal(out.api_version, 1)
+  assert.equal(out.medicament.ppa, 412.5)
+  assert.equal(out.medicament.atc_label, 'أميودارون')
+  assert.deepEqual(out.alternatifs.map(a => a.id), [8])
+  assert.equal(out.rcps.length, 1)
+  assert.equal(out.interactions.items.length, 1)
+  assert.equal(out.interactions_entrantes[0].substance, 'DIGOXINE')
+  assert.equal(out.url, 'https://www.dzair-pharma.net/medicament/enregistrement/7?lang=ar')
+  assert.doesNotThrow(() => JSON.stringify(out))
+})
