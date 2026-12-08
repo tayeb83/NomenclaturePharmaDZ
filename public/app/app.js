@@ -83,6 +83,8 @@
       state.history.push(name);
     }
 
+    showAdFor(name);
+
     if (name === 'nomenclature') {
       if (state.nom.items.length === 0) loadNomenclaturePage(true);
       else renderNomenclature(true, false);
@@ -2574,6 +2576,41 @@
     }
   }
 
+  // ---------------- Publicité AdSense (web uniquement) ----------------
+  // Un bloc discret en bas de l'accueil et sous les résultats de recherche.
+  // Jamais dans l'app native : le règlement AdSense l'interdit (l'app Android a AdMob).
+  // Chaque bloc n'est rempli qu'une fois, à la première ouverture de son écran
+  // (AdSense refuse un bloc caché : largeur nulle).
+  var ADSENSE_CLIENT = 'ca-pub-8277005432846493';
+  var ADSENSE_SLOT = '8431169684';
+  var adsOn = !IS_NATIVE && API_BASE === location.origin;
+  var adsLoaded = {};
+
+  function showAdFor(view) {
+    if (!adsOn || adsLoaded[view]) return;
+    var zone = document.querySelector('.ad-zone[data-ad-view="' + view + '"]');
+    if (!zone) return;
+    adsLoaded[view] = true;
+    if (!document.getElementById('adsbygoogleJs')) {
+      var s = document.createElement('script');
+      s.id = 'adsbygoogleJs';
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + ADSENSE_CLIENT;
+      document.head.appendChild(s);
+    }
+    var ins = document.createElement('ins');
+    ins.className = 'adsbygoogle';
+    ins.style.display = 'block';
+    ins.setAttribute('data-ad-client', ADSENSE_CLIENT);
+    ins.setAttribute('data-ad-slot', ADSENSE_SLOT);
+    ins.setAttribute('data-ad-format', view === 'recherche' ? 'horizontal' : 'auto');
+    ins.setAttribute('data-full-width-responsive', 'true');
+    zone.appendChild(ins);
+    zone.hidden = false;
+    try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.error('[ads]', e); }
+  }
+
   // ---------------- APK du site : avertir d'une nouvelle version ----------------
   // Hors Google Play, rien ne met l'app à jour toute seule. Le site publie
   // /app/version.json : { "versionCode": 6, "versionName": "1.5", "url": "https://…/dwadz.apk" }.
@@ -2601,6 +2638,7 @@
   // ---------------- Init ----------------
   I18N.applyStaticDom();
   if (PLATFORM === 'android' && CANAL === 'apk') checkApkUpdate();
+  showAdFor(state.view);
   updatePushToggleUI();
   setupPushListeners();
   if (pushIsEnabled()) registerPush();

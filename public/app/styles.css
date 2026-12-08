@@ -889,3 +889,10 @@ html, body {
 .update-banner span { flex: 1; }
 .update-banner a { color: #fff; font-weight: 700; text-decoration: underline; }
 .update-banner .icon-btn { color: #fff; }
+
+/* ---------- Publicité AdSense (web uniquement) ---------- */
+.ad-zone { margin-top: 20px; text-align: center; }
+.ad-zone > small { display: block; font-size: 0.7rem; color: #8a94a6; margin-bottom: 4px; }
+#view-recherche .ad-zone { margin: 0; padding: 6px 12px calc(6px + var(--safe-bottom)); max-height: 120px; overflow: hidden; border-top: 1px solid rgba(0,0,0,0.06); }
+/* bloc non rempli par AdSense : rien n'apparaît */
+.ad-zone:has(ins[data-ad-status="unfilled"]) { display: none; }
