@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
 
 type HelpItem = {
   href: string
@@ -396,36 +395,12 @@ export default function HelpPage() {
             <h2 className="h5 mb-2">{t('📲 Installer l\'application DwaDZ', '📲 تثبيت تطبيق DwaDZ')}</h2>
             <p className="mb-2">
               {t(
-                'DwaDZ est une application web (PWA) : elle s\'installe directement depuis le site, sans passer par un store, et fonctionne même hors-ligne.',
-                'DwaDZ تطبيق ويب (PWA): يُثبَّت مباشرة من الموقع دون المرور بمتجر التطبيقات، ويعمل حتى دون اتصال بالإنترنت.'
+                'DwaDZ s\'installe directement depuis le site sur Android et iPhone, sans passer par un store, gratuitement.',
+                'يُثبَّت DwaDZ مباشرة من الموقع على أندرويد وآيفون، دون المرور بمتجر، مجانًا.'
               )}
             </p>
-            <ul className="mb-2">
-              <li>
-                <strong>Android (Chrome)</strong> —{' '}
-                {t(
-                  'ouvrez le site, appuyez sur la bannière « Installer DwaDZ » ou sur le menu ⋮ puis « Ajouter à l\'écran d\'accueil ».',
-                  'افتح الموقع، اضغط على شريط «تثبيت DwaDZ» أو على القائمة ⋮ ثم «إضافة إلى الشاشة الرئيسية».'
-                )}
-              </li>
-              <li>
-                <strong>iPhone / iPad (Safari)</strong> —{' '}
-                {t(
-                  'appuyez sur le bouton Partager puis « Sur l\'écran d\'accueil ».',
-                  'اضغط على زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».'
-                )}
-              </li>
-              <li>
-                <strong>{t('Ordinateur (Chrome/Edge)', 'الحاسوب (Chrome/Edge)')}</strong> —{' '}
-                {t(
-                  'cliquez sur l\'icône d\'installation dans la barre d\'adresse.',
-                  'انقر على أيقونة التثبيت في شريط العنوان.'
-                )}
-              </li>
-            </ul>
             <p className="mb-0">
-              {t('Lien de l\'application :', 'رابط التطبيق:')}{' '}
-              <a href={APP_URL} target="_blank" rel="noopener noreferrer">{APP_URL.replace(/^https?:\/\//, '')}</a>
+              <Link href="/application">{t('Voir le tutoriel pas à pas →', 'شاهد الشرح خطوة بخطوة ←')}</Link>
             </p>
           </div>
         </section>

@@ -70,6 +70,11 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
       },
       {
         type: 'link',
+        href: '/application',
+        label: fr ? '📲 Application' : '📲 التطبيق',
+      },
+      {
+        type: 'link',
         href: '/articles',
         label: fr ? 'Articles' : 'المقالات',
         match: ['/articles'],
