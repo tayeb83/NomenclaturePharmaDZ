@@ -1,0 +1,38 @@
+{
+  "name": "DwaDZ Médicaments Algérie",
+  "short_name": "DwaDZ",
+  "description": "Nomenclature pharmaceutique algérienne, pharmacies de garde et fiches médicaments.",
+  "lang": "fr",
+  "dir": "auto",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f4f4",
+  "theme_color": "#173f82",
+  "categories": [
+    "medical",
+    "health",
+    "reference"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}
