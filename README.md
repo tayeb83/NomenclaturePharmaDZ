@@ -1180,3 +1180,18 @@ La section est volontairement masquée quand il n'y a rien à classer — elle n
    GROUP BY page_path ORDER BY 2 DESC LIMIT 10;
    ```
 4. **Cache** : l'accueil est en ISR (`revalidate = 3600`), le classement peut mettre jusqu'à une heure à refléter les nouvelles données.
+
+
+## App web DwaDZ (`/app/`) et bandeau d'installation
+
+`public/app/` contient l'app web DwaDZ (PWA installable), copiée depuis le dépôt
+`dwadz-mobile` (dossier `www/`) — ne pas la modifier ici :
+
+```bash
+npm run sync:app   # attend ../dwadz-mobile à côté de ce dépôt
+```
+
+- Adresse : `/app/index.html` (`/app` y redirige). Elle a son propre service worker,
+  que `public/sw.js` laisse passer.
+- `components/pwa/PWAManager.tsx` affiche en permanence, en bas de chaque page, un
+  bandeau « Installez l'application DwaDZ » qui y mène.

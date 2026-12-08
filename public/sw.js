@@ -51,6 +51,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
   if (url.origin !== self.location.origin) return
 
+  // App web DwaDZ (/app/) : elle a son propre service worker, ne pas y toucher.
+  if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return
+
   // Assets statiques (JS, CSS, images, fonts) → Cache First
   if (
     url.pathname.startsWith('/_next/static/') ||

@@ -1,6 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // App web DwaDZ (PWA, copiée dans public/app/ par `npm run sync:app`).
+  // Son adresse est /app/index.html : sous /app/, ses chemins relatifs et la
+  // portée de son service worker fonctionnent sans réécriture.
+  async redirects() {
+    return [{ source: '/app', destination: '/app/index.html', permanent: false }]
+  },
   images: {
     remotePatterns: [
       {

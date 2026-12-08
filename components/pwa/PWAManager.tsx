@@ -1,24 +1,22 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
-}
+/** Adresse de l'app web DwaDZ (PWA copiée dans public/app/ par `npm run sync:app`). */
+const APP_URL = '/app/index.html'
+const BANNER_HEIGHT = 52
 
 /**
  * PWAManager :
- * 1. Enregistre le service worker (/sw.js)
- * 2. Affiche une bannière d'installation de l'app sur mobile
+ * 1. Enregistre le service worker du site (/sw.js)
+ * 2. Affiche en permanence, en bas de chaque page, un bandeau qui mène à
+ *    l'app web DwaDZ, où l'utilisateur peut l'installer sur son téléphone.
+ *    Le bandeau ne se ferme pas (choix éditorial).
  */
 export function PWAManager() {
   const { lang } = useLanguage()
   const t = (fr: string, ar: string) => (lang === 'ar' ? ar : fr)
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
-  const [showBanner, setShowBanner] = useState(false)
-  const [dismissed, setDismissed] = useState(false)
 
   useEffect(() => {
     // En dev, un SW peut mettre en cache des chunks Next obsolètes
@@ -35,102 +33,57 @@ export function PWAManager() {
       }
     }
 
-    // Vérifier si déjà installée (standalone) ou bannière déjà refusée
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true
-    const wasDismissed = sessionStorage.getItem('pwa-banner-dismissed') === '1'
-
-    if (isStandalone || wasDismissed) return
-
-    const handler = (e: Event) => {
-      e.preventDefault()
-      setInstallPrompt(e as BeforeInstallPromptEvent)
-      setShowBanner(true)
-    }
-
+    // L'installation proposée est celle de l'app (/app/), pas du site :
+    // on retient l'invite automatique du navigateur pour le site.
+    const handler = (e: Event) => e.preventDefault()
     window.addEventListener('beforeinstallprompt', handler)
     return () => window.removeEventListener('beforeinstallprompt', handler)
   }, [])
 
-  const handleInstall = async () => {
-    if (!installPrompt) return
-    await installPrompt.prompt()
-    const { outcome } = await installPrompt.userChoice
-    if (outcome === 'accepted') {
-      setShowBanner(false)
-    }
-    setInstallPrompt(null)
-  }
-
-  const handleDismiss = () => {
-    setShowBanner(false)
-    setDismissed(true)
-    sessionStorage.setItem('pwa-banner-dismissed', '1')
-  }
-
-  if (!showBanner || dismissed) return null
-
   return (
-    <div style={{
-      position: 'fixed',
-      bottom: 20,
-      left: '50%',
-      transform: 'translateX(-50%)',
-      zIndex: 9999,
-      background: '#1e293b',
-      border: '1px solid rgba(99,102,241,0.4)',
-      borderRadius: 14,
-      padding: '14px 18px',
-      display: 'flex',
-      alignItems: 'center',
-      gap: 14,
-      boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-      maxWidth: 'calc(100vw - 32px)',
-      width: 400,
-    }}>
-      <div style={{ fontSize: 32, flexShrink: 0 }}>💊</div>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 3 }}>
-          {t('Installer DwaDZ', 'تثبيت DwaDZ')}
-        </div>
-        <div style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>
-          {t('Accès rapide depuis votre écran d’accueil, fonctionne hors-ligne.', 'وصول سريع من الشاشة الرئيسية، يعمل دون اتصال.')}
-        </div>
-      </div>
-      <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-        <button
-          onClick={handleInstall}
+    <>
+      {/* Réserve la hauteur du bandeau pour qu'il ne masque jamais le pied de page. */}
+      <div aria-hidden="true" style={{ height: BANNER_HEIGHT }} />
+      <a
+        href={APP_URL}
+        dir={lang === 'ar' ? 'rtl' : 'ltr'}
+        style={{
+          position: 'fixed',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 9999,
+          minHeight: BANNER_HEIGHT,
+          paddingBottom: 'env(safe-area-inset-bottom)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 12,
+          background: '#173f82',
+          color: '#fff',
+          textDecoration: 'none',
+          fontSize: 14,
+          boxShadow: '0 -4px 16px rgba(0,0,0,0.18)',
+        }}
+      >
+        <span style={{ fontSize: 22 }} aria-hidden="true">📲</span>
+        <span style={{ fontWeight: 700 }}>
+          {t('Installez l’application DwaDZ sur votre téléphone', 'ثبّت تطبيق DwaDZ على هاتفك')}
+        </span>
+        <span
           style={{
-            background: 'rgba(99,102,241,0.25)',
-            border: '1px solid rgba(99,102,241,0.5)',
-            color: '#a5b4fc',
-            borderRadius: 8,
-            padding: '7px 14px',
-            fontSize: 13,
+            background: '#fff',
+            color: '#173f82',
+            borderRadius: 999,
+            padding: '5px 14px',
             fontWeight: 700,
-            cursor: 'pointer',
+            fontSize: 13,
             whiteSpace: 'nowrap',
           }}
         >
           {t('Installer', 'تثبيت')}
-        </button>
-        <button
-          onClick={handleDismiss}
-          aria-label="Fermer"
-          style={{
-            background: 'transparent',
-            border: '1px solid rgba(255,255,255,0.15)',
-            color: 'rgba(255,255,255,0.75)',
-            borderRadius: 8,
-            padding: '7px 10px',
-            fontSize: 13,
-            cursor: 'pointer',
-          }}
-        >
-          ✕
-        </button>
-      </div>
-    </div>
+        </span>
+      </a>
+    </>
   )
 }
