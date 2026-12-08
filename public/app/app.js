@@ -6,7 +6,13 @@
   // WebView ni modifier son code. Dans le conteneur natif Capacitor, les
   // appels passent par CapacitorHttp afin d'éviter les blocages CORS de
   // la WebView Android/iOS.
-  var API_BASE = 'https://dzair-pharma.net';
+  // App native : l'API publique du site. Web (PWA servie par le site sous /app/) :
+  // le domaine de la page (preview Vercel, www. ou non), sans appel
+  // inter-domaines que le navigateur bloquerait (CORS).
+  var API_BASE = (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+    !/^https?:$/.test(location.protocol) || location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+    ? 'https://dzair-pharma.net'
+    : location.origin;
   var RESULTS_PER_PAGE = 6;
   var SEARCH_RESULTS_LIMIT = 60; // /api/search n'est pas paginé (pas d'offset), plafonné à 80 côté serveur
   var NOM_CACHE_KEY = 'dwadz.nom.cache';
@@ -2524,7 +2530,16 @@
   var installBtn = document.getElementById('installAppBtn');
   var installPrompt = null;
   var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var ua = navigator.userAgent;
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // Sur iPhone, chaque navigateur a son propre chemin vers « Sur l'écran d'accueil ».
+  function howtoKey() {
+    if (!isIOS) return 'pwa.howto.android';
+    if (/CriOS/.test(ua)) return 'pwa.howto.iosChrome';
+    if (/FxiOS/.test(ua)) return 'pwa.howto.iosFirefox';
+    if (/EdgiOS/.test(ua)) return 'pwa.howto.iosEdge';
+    return 'pwa.howto.ios';
+  }
   if (!IS_NATIVE) {
     // Toujours proposé sur le web (sauf si l'app est déjà ouverte installée) :
     // invite native si le navigateur la fournit, sinon la marche à suivre.
@@ -2545,7 +2560,7 @@
     if (installBtn) {
       installBtn.addEventListener('click', function () {
         if (!installPrompt) {
-          showToast(t(isIOS ? 'pwa.howto.ios' : 'pwa.howto.android'), 6000);
+          showToast(t(howtoKey()), 8000);
           return;
         }
         installPrompt.prompt();
