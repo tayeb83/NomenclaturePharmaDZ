@@ -247,6 +247,11 @@ export default async function sitemap({ id }: { id: number | string }): Promise<
       priority: 0.65,
     },
     {
+      url: `${APP_URL}/application`,
+      changeFrequency: 'monthly',
+      priority: 0.6,
+    },
+    {
       url: `${APP_URL}/a-propos`,
       changeFrequency: 'monthly',
       priority: 0.4,

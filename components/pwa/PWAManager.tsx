@@ -3,15 +3,15 @@
 import { useEffect } from 'react'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 
-/** Adresse de l'app web DwaDZ (PWA copiée dans public/app/ par `npm run sync:app`). */
-const APP_URL = '/app/index.html'
+/** Page tutoriel : bouton « Ouvrir l'application » et étapes d'installation par téléphone. */
+const APP_URL = '/application'
 const BANNER_HEIGHT = 52
 
 /**
  * PWAManager :
  * 1. Enregistre le service worker du site (/sw.js)
  * 2. Affiche en permanence, en bas de chaque page, un bandeau qui mène à
- *    l'app web DwaDZ, où l'utilisateur peut l'installer sur son téléphone.
+ *    la page /application (ouverture de l'app web DwaDZ et tutoriel d'installation).
  *    Le bandeau ne se ferme pas (choix éditorial).
  */
 export function PWAManager() {

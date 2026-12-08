@@ -2560,6 +2560,8 @@
     if (installBtn) {
       installBtn.addEventListener('click', function () {
         if (!installPrompt) {
+          // Servie par le site : son tutoriel illustré. Ailleurs : la consigne en bref.
+          if (API_BASE === location.origin) { location.href = '/application'; return; }
           showToast(t(howtoKey()), 8000);
           return;
         }
