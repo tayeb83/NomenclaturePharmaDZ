@@ -3,7 +3,7 @@
 // - Les appels à l'API (dzair-pharma.net) ne sont pas interceptés : l'app gère
 //   elle-même son cache de données et le bandeau « hors ligne ».
 // Changer VERSION à chaque déploiement pour forcer la mise à jour du cache.
-var VERSION = 'dwadz-pwa-v2';
+var VERSION = 'dwadz-pwa-v3';
 var SHELL = [
   './',
   'index.html',
