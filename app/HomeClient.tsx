@@ -7,6 +7,7 @@ import { AdHorizontal } from '@/components/ads/AdBanner'
 import { SearchBox } from '@/components/search/SearchBox'
 import { HeroNiche } from '@/components/layout/Bandeau'
 import { AnnonceRcp } from '@/components/ui/AnnonceRcp'
+import { AnnonceApplication } from '@/components/ui/AnnonceApplication'
 import { getFeaturedArticles } from '@/lib/articles'
 import type { PopularPage, PopularSearch } from '@/lib/queries'
 
@@ -100,6 +101,7 @@ export function HomeClient({
                   )}
             </p>
 
+            <AnnonceApplication lang={lang} />
             <AnnonceRcp lang={lang} />
             <SearchBox />
 
