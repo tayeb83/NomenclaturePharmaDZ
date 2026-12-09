@@ -22,7 +22,6 @@ export type HomeSpecialite = {
 
 // Emplacements dédiés facultatifs. S'ils ne sont pas définis, on ne passe rien :
 // AdBanner retombe alors sur l'emplacement « contenu » réel (jamais un faux ID).
-const AD_SLOT_HOME_TOP = process.env.NEXT_PUBLIC_AD_SLOT_HOME_TOP || undefined
 const AD_SLOT_HOME_MIDDLE = process.env.NEXT_PUBLIC_AD_SLOT_HOME_MIDDLE || undefined
 
 function formatDate(d: string | null): string | null {
@@ -183,8 +182,6 @@ export function HomeClient({
               </div>
             </section>
           )}
-
-          <AdHorizontal slot={AD_SLOT_HOME_TOP} />
 
           {/* Index des pages les plus consultées — alimenté par le trafic réel */}
           {popularPages.length > 0 && (
