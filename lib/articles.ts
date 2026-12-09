@@ -85,9 +85,11 @@ import { ARTICLES_RECHERCHE_FAUTES } from './articles-recherche-fautes'
 import { ARTICLES_EQUIVALENTS } from './articles-equivalents'
 import { ARTICLES_RCP } from './articles-rcp'
 import { ARTICLES_APPLICATION } from './articles-application'
+import { ARTICLES_OCTOBRE_2026 } from './articles-octobre-2026'
 
 export const ARTICLES: Article[] = [
   // en tête : nouveauté mise en avant sur l'accueil (getFeaturedArticles prend les premiers)
+  ...ARTICLES_OCTOBRE_2026,
   ...ARTICLES_APPLICATION,
   ...ARTICLES_RCP,
   {
