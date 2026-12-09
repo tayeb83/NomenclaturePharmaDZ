@@ -1048,17 +1048,19 @@ export async function getAdminAnalyticsStats(days: number = 30): Promise<{
   topResults: TopResultClick[]
   topPages: TopPageVisit[]
   topApis: TopApiExec[]
+  app: AdminAppStats
 }> {
   const clampedDays = Math.min(Math.max(days, 1), 365)
   const intervalExpr = `${clampedDays} days`
 
-  const [searchStats, topPages, topApis] = await Promise.all([
+  const [searchStats, topPages, topApis, app] = await Promise.all([
     getSearchClickStats(clampedDays),
     hasTable('page_visit_events').then(exists => exists
       ? query<TopPageVisit>(`
           SELECT page_path, COUNT(*)::INT AS visits
           FROM page_visit_events
           WHERE created_at >= NOW() - $1::INTERVAL
+            AND page_path NOT LIKE '/app/%'
           GROUP BY page_path
           ORDER BY visits DESC, page_path ASC
           LIMIT 20
@@ -1074,6 +1076,7 @@ export async function getAdminAnalyticsStats(days: number = 30): Promise<{
           LIMIT 20
         `, [intervalExpr])
       : Promise.resolve([] as TopApiExec[])),
+    getAdminAppStats(intervalExpr),
   ])
 
   return {
@@ -1081,7 +1084,49 @@ export async function getAdminAnalyticsStats(days: number = 30): Promise<{
     topResults: searchStats.topResults,
     topPages,
     topApis,
+    app,
   }
+}
+
+export interface AdminAppStats {
+  /** Nombre d'événements par chemin /app/* (ouverture, recherche, fiche…). */
+  actions: Array<{ page_path: string; n: number }>
+  /** Origine des ouvertures : pwa-installee, pwa-navigateur, app-android-apk. */
+  origins: Array<{ origin: string; n: number }>
+  /** Médicaments les plus consultés dans l'appli (titre de /app/fiche). */
+  topFiches: Array<{ name: string; n: number }>
+}
+
+/** Usage de l'appli web/mobile, alimenté par trackAppEvent (préfixe /app/). */
+async function getAdminAppStats(intervalExpr: string): Promise<AdminAppStats> {
+  const empty: AdminAppStats = { actions: [], origins: [], topFiches: [] }
+  if (!await hasTable('page_visit_events')) return empty
+  const [actions, origins, topFiches] = await Promise.all([
+    query<{ page_path: string; n: number }>(`
+      SELECT page_path, COUNT(*)::INT AS n
+      FROM page_visit_events
+      WHERE created_at >= NOW() - $1::INTERVAL AND page_path LIKE '/app/%'
+      GROUP BY page_path
+      ORDER BY n DESC, page_path ASC
+    `, [intervalExpr]),
+    query<{ origin: string; n: number }>(`
+      SELECT COALESCE(NULLIF(referrer, ''), 'inconnu') AS origin, COUNT(*)::INT AS n
+      FROM page_visit_events
+      WHERE created_at >= NOW() - $1::INTERVAL AND page_path = '/app/ouverture'
+      GROUP BY 1
+      ORDER BY n DESC
+    `, [intervalExpr]),
+    query<{ name: string; n: number }>(`
+      SELECT page_title AS name, COUNT(*)::INT AS n
+      FROM page_visit_events
+      WHERE created_at >= NOW() - $1::INTERVAL AND page_path = '/app/fiche'
+        AND COALESCE(page_title, '') <> ''
+      GROUP BY page_title
+      ORDER BY n DESC, page_title ASC
+      LIMIT 10
+    `, [intervalExpr]),
+  ])
+  return { actions, origins, topFiches }
 }
 
 // ─── PAGES & RECHERCHES POPULAIRES (index public) ───────────
