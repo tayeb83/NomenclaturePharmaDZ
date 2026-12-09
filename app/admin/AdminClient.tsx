@@ -48,6 +48,36 @@ type AdminAnalyticsPayload = {
   topResults: Array<{ result_source: string; result_id: number; result_name: string; result_dci: string; clicks: number }>
   topPages: Array<{ page_path: string; visits: number }>
   topApis: Array<{ api_path: string; method: string; calls: number }>
+  app?: {
+    actions: Array<{ page_path: string; n: number }>
+    origins: Array<{ origin: string; n: number }>
+    topFiches: Array<{ name: string; n: number }>
+  }
+}
+
+const APP_ACTION_LABELS: Record<string, string> = {
+  '/app/ouverture': 'Ouvertures de l’appli',
+  '/app/recherche': 'Recherches',
+  '/app/fiche': 'Fiches médicament consultées',
+  '/app/fiche-site': 'Clics vers la fiche du site',
+}
+const APP_SCREEN_LABELS: Record<string, string> = {
+  recherche: 'Recherche', garde: 'Pharmacies de garde', annuaire: 'Annuaire', interactions: 'Interactions',
+  critiques: 'Médicaments critiques', alertes: 'Alertes', actualites: 'Actualités', nomenclature: 'Nomenclature',
+}
+const APP_ORIGIN_LABELS: Record<string, string> = {
+  'pwa-installee': 'Appli installée (écran d’accueil)',
+  'pwa-navigateur': 'Ouverte dans le navigateur',
+  'app-android-apk': 'APK Android (site)',
+  'app-android-play': 'Android Google Play',
+  'app-ios-play': 'iOS',
+}
+
+function appActionLabel(path: string): string {
+  if (APP_ACTION_LABELS[path]) return APP_ACTION_LABELS[path]
+  const screen = path.startsWith('/app/ecran/') ? path.slice('/app/ecran/'.length) : ''
+  if (screen) return `Écran : ${APP_SCREEN_LABELS[screen] || screen}`
+  return path
 }
 
 type Version = {
@@ -940,6 +970,28 @@ function AnalyticsTab() {
           valueLabel="visites"
         />
         <AnalyticsCard
+          title="Application mobile : usage"
+          rows={(data?.app?.actions || [])
+            .slice()
+            .sort((a, b) => Number(b.page_path in APP_ACTION_LABELS) - Number(a.page_path in APP_ACTION_LABELS) || b.n - a.n)
+            .map(item => ({ label: appActionLabel(item.page_path), value: item.n }))}
+          valueLabel=""
+          limit={20}
+          empty="Aucune donnée de l’appli sur la période."
+        />
+        <AnalyticsCard
+          title="Application mobile : d’où l’ouvre-t-on ?"
+          rows={(data?.app?.origins || []).map(item => ({ label: APP_ORIGIN_LABELS[item.origin] || item.origin, value: item.n }))}
+          valueLabel="ouv."
+          empty="Aucune ouverture sur la période."
+        />
+        <AnalyticsCard
+          title="Application mobile : fiches les plus consultées"
+          rows={(data?.app?.topFiches || []).map(item => ({ label: item.name, value: item.n }))}
+          valueLabel="vues"
+          empty="Aucune fiche consultée sur la période."
+        />
+        <AnalyticsCard
           title="APIs les plus exécutées"
           rows={toRows((data?.topApis || []).map(item => ({ label: `${item.method} ${item.api_path}`, value: item.calls })))}
           valueLabel="appels"
@@ -949,21 +1001,22 @@ function AnalyticsTab() {
   )
 }
 
-function AnalyticsCard({ title, rows, valueLabel }: { title: string; rows: AnalyticsRow[]; valueLabel: string }) {
+function AnalyticsCard({ title, rows, valueLabel, limit = 10, empty }: { title: string; rows: AnalyticsRow[]; valueLabel: string; limit?: number; empty?: string }) {
   return (
     <div style={{ background: 'white', borderRadius: 14, padding: 16, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
       <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a', marginBottom: 12 }}>{title}</div>
       <div style={{ display: 'grid', gap: 8 }}>
-        {rows.slice(0, 10).map((row, idx) => (
+        {rows.length === 0 && empty && <div style={{ fontSize: 13, color: '#94a3b8' }}>{empty}</div>}
+        {rows.slice(0, limit).map((row, idx) => (
           <div key={`${title}-${row.label}-${idx}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-            <div style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: 13, color: '#334155', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {idx + 1}. {row.label}
               </div>
               {row.hint && <div style={{ fontSize: 11.5, color: '#94a3b8' }}>{row.hint}</div>}
             </div>
-            <div style={{ fontSize: 12, color: '#0284c7', fontWeight: 800, whiteSpace: 'nowrap' }}>
-              {row.value.toLocaleString('fr')} {valueLabel}
+            <div style={{ fontSize: 12, color: '#0284c7', fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
+              {row.value.toLocaleString('fr')}{valueLabel ? ` ${valueLabel}` : ''}
             </div>
           </div>
         ))}
