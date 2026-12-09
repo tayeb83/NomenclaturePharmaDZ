@@ -12,65 +12,11 @@ export const ARTICLE_OCTOBRE_2026_SLUG = 'nomenclature-octobre-2026-nouveautes-b
 
 const IMG = { width: 1080, height: 1350 }
 
-export const ARTICLES_OCTOBRE_2026: Article[] = [
-  {
-    slug: ARTICLE_OCTOBRE_2026_SLUG,
-    lang: 'fr',
-    audience: 'professionnel',
-    title: 'Nomenclature octobre 2026 : Mounjaro, 27 nouveautés, 87 suspensions et le bilan de l’année',
-    subtitle: 'Ce qui change par rapport à août, la fiche comparative et les tendances du médicament en Algérie en 2026',
-    description:
-      'La nomenclature nationale d’octobre 2026 est en ligne : 27 nouvelles présentations dont Mounjaro (tirzépatide), une nouvelle liste de 87 présentations en suspension temporaire, la fiche comparative août/octobre et le bilan de l’année 2026 : 162 nouvelles présentations, 61 % fabriquées en Algérie, l’oncologie en tête.',
-    seoTitle: 'Nomenclature médicaments Algérie octobre 2026 : nouveautés, suspensions, bilan 2026',
-    seoKeywords: ['nomenclature octobre 2026', 'nouveaux médicaments Algérie', 'Mounjaro Algérie', 'tirzépatide Algérie', 'suspension temporaire médicaments', 'bilan médicaments 2026', 'nomenclature nationale produits pharmaceutiques', 'DwaDZ'],
-    date: '2026-12-09',
-    readingTime: 7,
-    tags: ['Nomenclature', 'Nouveautés', 'Bilan 2026', 'Suspensions', 'Tendances'],
-    faq: [
-      {
-        question: 'Combien de nouveaux médicaments dans la nomenclature d’octobre 2026 ?',
-        answer: '27 nouvelles présentations, soit 20 médicaments différents, par rapport à la version d’août 2026. 15 de ces présentations sont fabriquées en Algérie.',
-      },
-      {
-        question: 'Mounjaro est-il enregistré en Algérie ?',
-        answer: 'Oui : Mounjaro (tirzépatide), solution injectable en stylo prérempli KwikPen, figure dans la nomenclature d’octobre 2026 en 4 dosages (2,5, 5, 7,5 et 10 mg), avec Biopharm comme titulaire de la décision d’enregistrement. Enregistrement ne veut pas dire disponibilité immédiate en officine.',
-      },
-      {
-        question: 'Que signifie « suspension temporaire » ?',
-        answer: 'La nomenclature d’octobre 2026 comporte pour la première fois une liste à part des présentations en suspension temporaire : 87 présentations (73 marques, 50 substances actives). Ce n’est pas un retrait définitif. Vérifiez la fiche du médicament et les communications officielles avant toute décision.',
-      },
-      {
-        question: 'Pourquoi le nombre total de médicaments baisse-t-il ?',
-        answer: 'Parce que 55 présentations de la liste d’août sont passées dans la liste des suspensions temporaires, alors que 27 nouvelles présentations sont entrées : 5 425 en août, 5 397 en octobre.',
-      },
-    ],
-    content: [
-      {
-        type: 'intro',
-        text: 'La **nomenclature nationale d’octobre 2026** est intégrée à DwaDZ. Au programme : **27 nouvelles présentations** (dont l’arrivée de **Mounjaro**), une **nouvelle liste de 87 présentations en suspension temporaire**, et un total qui passe de 5 425 à **5 397 présentations**. Voici ce qui change par rapport à août, la fiche comparative à garder sous la main, puis le **bilan de l’année 2026** et ses tendances.',
-      },
-      { type: 'image', src: '/articles/octobre-2026/visuel-1.webp', ...IMG, alt: 'Nomenclature octobre 2026 : 27 nouvelles présentations, 87 présentations suspendues, 5 397 présentations enregistrées dont 74,8 % fabriquées en Algérie' },
+/** Isole un texte latin (marque, DCI, dosage) dans un tableau arabe : sans ça, « 300 MG » s'affiche « MG 300 ». */
+const ltr = (t: string) => `\u2066${t}\u2069`
 
-      { type: 'h2', title: 'Les nouveautés d’octobre 2026' },
-      {
-        type: 'paragraph',
-        text: 'L’entrée la plus remarquée est celle de **Mounjaro (tirzépatide)**, en stylo prérempli KwikPen, en 4 dosages de 2,5 à 10 mg, avec **Biopharm** comme titulaire. Octobre confirme aussi la montée des **biothérapies fabriquées en Algérie** : trastuzumab (**Zercepac**, Alfacare), dénosumab (**Densibon** et **Xodema**, El Kendi) et pembrolizumab (**Arfleyda**, Orion Lab).',
-      },
-      {
-        type: 'list',
-        items: [
-          '**Oncologie** : Ocrevus (ocrélizumab) et Tecentriq (atézolizumab) en **injection sous-cutanée**, Caelyx (doxorubicine liposomale pégylée), BiCNU (carmustine), Abiratérone Biopharm.',
-          '**Anti-infectieux** : Candigard (caspofungine, Hikma Pharma Algeria), Almeropenem (méropénème), Novir (ténofovir) et Emtrimono (emtricitabine), le vaccin **Vaxneuvance** (pneumocoque, 15-valent).',
-          '**Maladie rare** : Strensiq (asfotase alfa) dans l’hypophosphatasie.',
-          '**Au quotidien** : Fexofast (fexofénadine 120 et 180 mg, Saidal), Dolivest (paracétamol 500 mg), Leucitang (acétylleucine).',
-        ],
-      },
-      { type: 'image', src: '/articles/octobre-2026/visuel-2.webp', ...IMG, alt: 'Les nouveautés d’octobre 2026 : Mounjaro, Zercepac, Densibon et Xodema, Ocrevus et Tecentriq sous-cutanés, Vaxneuvance, Strensiq, Candigard' },
-      { type: 'h3', title: 'La liste complète des 27 nouvelles présentations' },
-      {
-        type: 'table',
-        headers: ['Marque', 'DCI', 'Dosage', 'Titulaire', 'Fabrication'],
-        rows: [
+/** Les 27 nouvelles présentations d'octobre (marque, DCI, dosage, titulaire, fabrication). */
+const NOUVEAUTES_OCTOBRE: { cells: string[] }[] = [
       { cells: ["ABIRATERONE BIOPHARM", "ACETATE D'ABIRATERONE", "500MG", "BIOPHARM", "Algérie"] },
       { cells: ["ALMEROPENEM", "MEROPENEME TRIHYDRATE EXPRIME EN MEROPENEME", "1G/FL DE PDRE", "IMGSA GROUPE INDUSTRIE PHARMACEUTIQUE", "Algérie"] },
       { cells: ["ARFLEYDA", "PEMBROLIZUMAB", "25 MG/ML", "ORION LAB", "Algérie"] },
@@ -98,55 +44,10 @@ export const ARTICLES_OCTOBRE_2026: Article[] = [
       { cells: ["XODEMA", "DENOSUMAB", "70MG/ML (120MG/1,7ML)", "EL KENDI INDUSTRIE DU MEDICAMENT", "Algérie"] },
       { cells: ["ZERCEPAC", "TRASTUZUMAB", "150MG", "ALFACARE", "Algérie"] },
       { cells: ["ZERCEPAC", "TRASTUZUMAB", "420MG", "ALFACARE", "Algérie"] }
-        ],
-      },
+]
 
-      { type: 'h2', title: 'Fiche comparative : août vs octobre 2026' },
-      {
-        type: 'table',
-        headers: ['Indicateur', 'Août 2026', 'Octobre 2026', 'Écart'],
-        rows: [
-          { cells: ['Présentations enregistrées', '5 425', '5 397', '−28'] },
-          { cells: ['Nouvelles présentations', '44', '27', '—'] },
-          { cells: ['Part fabriquée en Algérie', '74,2 %', '74,8 %', '+0,6 point'] },
-          { cells: ['Substances actives (DCI)', '1 413', '1 395', '−18'] },
-          { cells: ['Laboratoires titulaires', '536', '532', '−4'] },
-          { cells: ['Biomédicaments (type BIO)', '58', '58', '='] },
-          { cells: ['Présentations en suspension temporaire', '—', '87', 'nouvelle liste'] },
-        ],
-      },
-      {
-        type: 'callout',
-        variant: 'info',
-        text: '**Pourquoi le total baisse ?** 55 présentations de la liste d’août sont passées dans la nouvelle liste des suspensions temporaires. Les 27 nouveautés ne compensent pas ces sorties.',
-      },
-      { type: 'image', src: '/articles/octobre-2026/visuel-3.webp', ...IMG, alt: 'Fiche comparative août contre octobre 2026 : présentations, nouveautés, part fabriquée en Algérie, DCI, laboratoires, biomédicaments, suspensions' },
-
-      { type: 'h2', title: '87 présentations en suspension temporaire' },
-      {
-        type: 'paragraph',
-        text: 'C’est la vraie nouveauté de cette version : une **liste à part des présentations en suspension temporaire**. Elle compte **87 présentations** (73 marques, 50 substances actives), surtout des **formes injectables hospitalières** : cancérologie (17), hématologie (17), infectiologie (13) et anesthésie (11).',
-      },
-      {
-        type: 'list',
-        items: [
-          '**Héparines de bas poids moléculaire** : Fragmine (daltéparine), Hibor (bémiparine).',
-          '**Dabigatran** : Pradaxa et Amastan, en 75, 110 et 150 mg.',
-          '**Chimiothérapies injectables** : cytarabine, vinorelbine, bendamustine, mitoxantrone, docétaxel, cisplatine.',
-          '**Anesthésie** : anesthésiques dentaires à l’articaïne, halothane, isoflurane, rémifentanil.',
-          '**Neurologie et psychiatrie** : Dépakine 200 mg, clonazépam 2 mg, Haldol et Nozinan injectables.',
-        ],
-      },
-      {
-        type: 'callout',
-        variant: 'warning',
-        text: 'Une suspension temporaire n’est pas un retrait définitif. Avant de modifier un traitement, vérifiez la fiche du médicament et les communications officielles, et parlez-en au médecin ou au pharmacien.',
-      },
-      { type: 'h3', title: 'La liste complète des suspensions temporaires' },
-      {
-        type: 'table',
-        headers: ['Marque', 'DCI', 'Dosage', 'Titulaire'],
-        rows: [
+/** Les 87 présentations en suspension temporaire (marque, DCI, dosage, titulaire). */
+const SUSPENSIONS: { cells: string[] }[] = [
       { cells: ["ACICLOVIR MYLAN", "ACICLOVIR", "250MG/FL. DE PDRE.", "MYLAN SAS"] },
       { cells: ["AMICINE", "AMIKACINE SOUS FORME DE SULFATE D'AMIKACINE", "500MG/2ML", "MS PHARMA-JORDAN"] },
       { cells: ["LIKACIN", "AMIKACINE SULFATE EXPRIME EN AMIKACINE", "250MG/ML (500MG/2ML)", "ITALIANO BIOCHIMICO FARMACEUTICO LISAPHARMA SPA"] },
@@ -234,7 +135,115 @@ export const ARTICLES_OCTOBRE_2026: Article[] = [
       { cells: ["ENCORATE", "VALPROATE DE SODIUM", "200MG", "SUN PHARMACEUTICALS INDUSTRIES LTD"] },
       { cells: ["NAVELBINE", "VINORELBINE", "30MG", "PIERRE FABRE MEDICAMENT"] },
       { cells: ["VINORELBIN EBEWE", "VINORELBINE", "10MG/ML (10MG/ML ET 50MG/5ML)", "EBEWE PHARMA GES.M.B.H.NFG.KG"] }
+]
+
+export const ARTICLES_OCTOBRE_2026: Article[] = [
+  {
+    slug: ARTICLE_OCTOBRE_2026_SLUG,
+    lang: 'fr',
+    audience: 'professionnel',
+    title: 'Nomenclature octobre 2026 : Mounjaro, 27 nouveautés, 87 suspensions et le bilan de l’année',
+    subtitle: 'Ce qui change par rapport à août, la fiche comparative et les tendances du médicament en Algérie en 2026',
+    description:
+      'La nomenclature nationale d’octobre 2026 est en ligne : 27 nouvelles présentations dont Mounjaro (tirzépatide), une nouvelle liste de 87 présentations en suspension temporaire, la fiche comparative août/octobre et le bilan de l’année 2026 : 162 nouvelles présentations, 61 % fabriquées en Algérie, l’oncologie en tête.',
+    seoTitle: 'Nomenclature médicaments Algérie octobre 2026 : nouveautés, suspensions, bilan 2026',
+    seoKeywords: ['nomenclature octobre 2026', 'nouveaux médicaments Algérie', 'Mounjaro Algérie', 'tirzépatide Algérie', 'suspension temporaire médicaments', 'bilan médicaments 2026', 'nomenclature nationale produits pharmaceutiques', 'DwaDZ'],
+    date: '2026-12-09',
+    readingTime: 7,
+    tags: ['Nomenclature', 'Nouveautés', 'Bilan 2026', 'Suspensions', 'Tendances'],
+    faq: [
+      {
+        question: 'Combien de nouveaux médicaments dans la nomenclature d’octobre 2026 ?',
+        answer: '27 nouvelles présentations, soit 20 médicaments différents, par rapport à la version d’août 2026. 15 de ces présentations sont fabriquées en Algérie.',
+      },
+      {
+        question: 'Mounjaro est-il enregistré en Algérie ?',
+        answer: 'Oui : Mounjaro (tirzépatide), solution injectable en stylo prérempli KwikPen, figure dans la nomenclature d’octobre 2026 en 4 dosages (2,5, 5, 7,5 et 10 mg), avec Biopharm comme titulaire de la décision d’enregistrement. Enregistrement ne veut pas dire disponibilité immédiate en officine.',
+      },
+      {
+        question: 'Que signifie « suspension temporaire » ?',
+        answer: 'La nomenclature d’octobre 2026 comporte pour la première fois une liste à part des présentations en suspension temporaire : 87 présentations (73 marques, 50 substances actives). Ce n’est pas un retrait définitif. Vérifiez la fiche du médicament et les communications officielles avant toute décision.',
+      },
+      {
+        question: 'Pourquoi le nombre total de médicaments baisse-t-il ?',
+        answer: 'Parce que 55 présentations de la liste d’août sont passées dans la liste des suspensions temporaires, alors que 27 nouvelles présentations sont entrées : 5 425 en août, 5 397 en octobre.',
+      },
+    ],
+    content: [
+      {
+        type: 'intro',
+        text: 'La **nomenclature nationale d’octobre 2026** est intégrée à DwaDZ. Au programme : **27 nouvelles présentations** (dont l’arrivée de **Mounjaro**), une **nouvelle liste de 87 présentations en suspension temporaire**, et un total qui passe de 5 425 à **5 397 présentations**. Voici ce qui change par rapport à août, la fiche comparative à garder sous la main, puis le **bilan de l’année 2026** et ses tendances.',
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-1.webp', ...IMG, alt: 'Nomenclature octobre 2026 : 27 nouvelles présentations, 87 présentations suspendues, 5 397 présentations enregistrées dont 74,8 % fabriquées en Algérie' },
+
+      { type: 'h2', title: 'Les nouveautés d’octobre 2026' },
+      {
+        type: 'paragraph',
+        text: 'L’entrée la plus remarquée est celle de **Mounjaro (tirzépatide)**, en stylo prérempli KwikPen, en 4 dosages de 2,5 à 10 mg, avec **Biopharm** comme titulaire. Octobre confirme aussi la montée des **biothérapies fabriquées en Algérie** : trastuzumab (**Zercepac**, Alfacare), dénosumab (**Densibon** et **Xodema**, El Kendi) et pembrolizumab (**Arfleyda**, Orion Lab).',
+      },
+      {
+        type: 'list',
+        items: [
+          '**Oncologie** : Ocrevus (ocrélizumab) et Tecentriq (atézolizumab) en **injection sous-cutanée**, Caelyx (doxorubicine liposomale pégylée), BiCNU (carmustine), Abiratérone Biopharm.',
+          '**Anti-infectieux** : Candigard (caspofungine, Hikma Pharma Algeria), Almeropenem (méropénème), Novir (ténofovir) et Emtrimono (emtricitabine), le vaccin **Vaxneuvance** (pneumocoque, 15-valent).',
+          '**Maladie rare** : Strensiq (asfotase alfa) dans l’hypophosphatasie.',
+          '**Au quotidien** : Fexofast (fexofénadine 120 et 180 mg, Saidal), Dolivest (paracétamol 500 mg), Leucitang (acétylleucine).',
         ],
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-2.webp', ...IMG, alt: 'Les nouveautés d’octobre 2026 : Mounjaro, Zercepac, Densibon et Xodema, Ocrevus et Tecentriq sous-cutanés, Vaxneuvance, Strensiq, Candigard' },
+      { type: 'h3', title: 'La liste complète des 27 nouvelles présentations' },
+      {
+        type: 'table',
+        headers: ['Marque', 'DCI', 'Dosage', 'Titulaire', 'Fabrication'],
+        rows: NOUVEAUTES_OCTOBRE,
+      },
+
+      { type: 'h2', title: 'Fiche comparative : août vs octobre 2026' },
+      {
+        type: 'table',
+        headers: ['Indicateur', 'Août 2026', 'Octobre 2026', 'Écart'],
+        rows: [
+          { cells: ['Présentations enregistrées', '5 425', '5 397', '−28'] },
+          { cells: ['Nouvelles présentations', '44', '27', '—'] },
+          { cells: ['Part fabriquée en Algérie', '74,2 %', '74,8 %', '+0,6 point'] },
+          { cells: ['Substances actives (DCI)', '1 413', '1 395', '−18'] },
+          { cells: ['Laboratoires titulaires', '536', '532', '−4'] },
+          { cells: ['Biomédicaments (type BIO)', '58', '58', '='] },
+          { cells: ['Présentations en suspension temporaire', '—', '87', 'nouvelle liste'] },
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'info',
+        text: '**Pourquoi le total baisse ?** 55 présentations de la liste d’août sont passées dans la nouvelle liste des suspensions temporaires. Les 27 nouveautés ne compensent pas ces sorties.',
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-3.webp', ...IMG, alt: 'Fiche comparative août contre octobre 2026 : présentations, nouveautés, part fabriquée en Algérie, DCI, laboratoires, biomédicaments, suspensions' },
+
+      { type: 'h2', title: '87 présentations en suspension temporaire' },
+      {
+        type: 'paragraph',
+        text: 'C’est la vraie nouveauté de cette version : une **liste à part des présentations en suspension temporaire**. Elle compte **87 présentations** (73 marques, 50 substances actives), surtout des **formes injectables hospitalières** : cancérologie (17), hématologie (17), infectiologie (13) et anesthésie (11).',
+      },
+      {
+        type: 'list',
+        items: [
+          '**Héparines de bas poids moléculaire** : Fragmine (daltéparine), Hibor (bémiparine).',
+          '**Dabigatran** : Pradaxa et Amastan, en 75, 110 et 150 mg.',
+          '**Chimiothérapies injectables** : cytarabine, vinorelbine, bendamustine, mitoxantrone, docétaxel, cisplatine.',
+          '**Anesthésie** : anesthésiques dentaires à l’articaïne, halothane, isoflurane, rémifentanil.',
+          '**Neurologie et psychiatrie** : Dépakine 200 mg, clonazépam 2 mg, Haldol et Nozinan injectables.',
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'warning',
+        text: 'Une suspension temporaire n’est pas un retrait définitif. Avant de modifier un traitement, vérifiez la fiche du médicament et les communications officielles, et parlez-en au médecin ou au pharmacien.',
+      },
+      { type: 'h3', title: 'La liste complète des suspensions temporaires' },
+      {
+        type: 'table',
+        headers: ['Marque', 'DCI', 'Dosage', 'Titulaire'],
+        rows: SUSPENSIONS,
       },
 
       { type: 'h2', title: 'Bilan 2026 : 162 nouvelles présentations en un an' },
@@ -300,6 +309,181 @@ export const ARTICLES_OCTOBRE_2026: Article[] = [
         type: 'callout',
         variant: 'tip',
         text: '**Méthode** : chiffres calculés par DwaDZ sur la nomenclature nationale des produits pharmaceutiques à usage humain, versions février à octobre 2026. Une nouvelle présentation est une ligne absente de la version précédente (les renouvellements ne comptent pas). « Fabriquée en Algérie » correspond au statut F de la nomenclature. Information documentaire, qui ne remplace pas l’avis d’un professionnel de santé.',
+      },
+    ],
+  },
+  {
+    slug: `${ARTICLE_OCTOBRE_2026_SLUG}-ar`,
+    lang: 'ar',
+    audience: 'professionnel',
+    title: 'مدونة أكتوبر 2026: مونجارو، 27 جديدًا، 87 تعليقًا مؤقتًا وحصيلة السنة',
+    subtitle: 'ما الذي تغيّر مقارنة بأوت، بطاقة المقارنة وتوجهات الدواء في الجزائر لسنة 2026',
+    description:
+      'المدونة الوطنية للمواد الصيدلانية لشهر أكتوبر 2026 متاحة: 27 عرضًا صيدلانيًا جديدًا منها مونجارو (تيرزيباتيد)، قائمة جديدة لـ 87 عرضًا في تعليق مؤقت، بطاقة المقارنة بين أوت وأكتوبر وحصيلة سنة 2026: 162 عرضًا جديدًا، 61 % منها مصنّعة في الجزائر، والأورام في الصدارة.',
+    seoTitle: 'مدونة الأدوية في الجزائر أكتوبر 2026: الجديد، التعليق المؤقت وحصيلة 2026',
+    seoKeywords: ['مدونة الأدوية أكتوبر 2026', 'أدوية جديدة الجزائر', 'مونجارو الجزائر', 'تيرزيباتيد', 'تعليق مؤقت للأدوية', 'حصيلة الأدوية 2026', 'DwaDZ'],
+    date: '2026-12-09',
+    readingTime: 7,
+    tags: ['المدونة', 'الجديد', 'حصيلة 2026', 'التعليق المؤقت', 'التوجهات'],
+    faq: [
+      {
+        question: 'كم عدد الأدوية الجديدة في مدونة أكتوبر 2026؟',
+        answer: '27 عرضًا صيدلانيًا جديدًا، أي 20 دواءً مختلفًا، مقارنة بنسخة أوت 2026. 15 من هذه العروض مصنّعة في الجزائر.',
+      },
+      {
+        question: 'هل مونجارو مسجّل في الجزائر؟',
+        answer: 'نعم: مونجارو (تيرزيباتيد)، محلول للحقن في قلم معبّأ مسبقًا KwikPen، مُدرج في مدونة أكتوبر 2026 بأربع جرعات (2,5 و5 و7,5 و10 ملغ)، وصاحب مقرر التسجيل هو Biopharm. التسجيل لا يعني توفره الفوري في الصيدليات.',
+      },
+      {
+        question: 'ماذا يعني «التعليق المؤقت»؟',
+        answer: 'تتضمن مدونة أكتوبر 2026 لأول مرة قائمة منفصلة للعروض في تعليق مؤقت: 87 عرضًا (73 علامة تجارية، 50 مادة فعالة). هذا ليس سحبًا نهائيًا. تحقّقوا من بطاقة الدواء ومن البلاغات الرسمية قبل أي قرار.',
+      },
+      {
+        question: 'لماذا انخفض العدد الإجمالي للأدوية؟',
+        answer: 'لأن 55 عرضًا من قائمة أوت انتقلت إلى قائمة التعليق المؤقت، بينما دخل 27 عرضًا جديدًا: 5425 في أوت مقابل 5397 في أكتوبر.',
+      },
+    ],
+    content: [
+      {
+        type: 'intro',
+        text: '**المدونة الوطنية لشهر أكتوبر 2026** مُدمجة الآن في DwaDZ. أبرز ما فيها: **27 عرضًا صيدلانيًا جديدًا** (منها وصول **مونجارو**)، **قائمة جديدة لـ 87 عرضًا في تعليق مؤقت**، وعدد إجمالي ينتقل من 5425 إلى **5397 عرضًا**. إليكم ما تغيّر مقارنة بأوت، وبطاقة المقارنة التي يُستحسن الاحتفاظ بها، ثم **حصيلة سنة 2026** وتوجهاتها.',
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-ar-1.webp', ...IMG, alt: 'مدونة أكتوبر 2026: 27 عرضًا جديدًا، 87 عرضًا في تعليق مؤقت، 5397 عرضًا مسجّلًا منها 74,8 % مصنّعة في الجزائر' },
+
+      { type: 'h2', title: 'جديد أكتوبر 2026' },
+      {
+        type: 'paragraph',
+        text: 'أبرز الوافدين هو **مونجارو (تيرزيباتيد)** في قلم معبّأ مسبقًا KwikPen، بأربع جرعات من 2,5 إلى 10 ملغ، وصاحب مقرر تسجيله **Biopharm**. ويؤكد أكتوبر أيضًا صعود **العلاجات الحيوية المصنّعة في الجزائر**: تراستوزوماب (**Zercepac**، Alfacare)، دينوسوماب (**Densibon** و**Xodema**، El Kendi) وبيمبروليزوماب (**Arfleyda**، Orion Lab).',
+      },
+      {
+        type: 'list',
+        items: [
+          '**الأورام**: Ocrevus (أوكريليزوماب) وTecentriq (أتيزوليزوماب) **حقنًا تحت الجلد**، Caelyx (دوكسوروبيسين الليبوزومي المُبَغْيَل)، BiCNU (كارموستين)، Abiratérone Biopharm.',
+          '**مضادات العدوى**: Candigard (كاسبوفونجين، Hikma Pharma Algeria)، Almeropenem (ميروبينيم)، Novir (تينوفوفير) وEmtrimono (إمتريسيتابين)، ولقاح **Vaxneuvance** (المكورات الرئوية، 15 تكافؤًا).',
+          '**مرض نادر**: Strensiq (أسفوتاز ألفا) في نقص الفوسفاتاز.',
+          '**الاستعمال اليومي**: Fexofast (فيكسوفينادين 120 و180 ملغ، Saidal)، Dolivest (باراسيتامول 500 ملغ)، Leucitang (أسيتيل لوسين).',
+        ],
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-ar-2.webp', ...IMG, alt: 'جديد أكتوبر 2026: مونجارو، Zercepac، Densibon وXodema، Ocrevus وTecentriq تحت الجلد، Vaxneuvance، Strensiq، Candigard' },
+      { type: 'h3', title: 'القائمة الكاملة للعروض الـ27 الجديدة' },
+      {
+        type: 'table',
+        headers: ['العلامة التجارية', 'DCI', 'الجرعة', 'صاحب المقرر', 'التصنيع'],
+        rows: NOUVEAUTES_OCTOBRE.map(r => ({ cells: [...r.cells.slice(0, 4).map(ltr), r.cells[4] === 'Algérie' ? 'الجزائر' : 'مستورد'] })),
+      },
+
+      { type: 'h2', title: 'بطاقة المقارنة: أوت مقابل أكتوبر 2026' },
+      {
+        type: 'table',
+        headers: ['المؤشر', 'أوت 2026', 'أكتوبر 2026', 'الفرق'],
+        rows: [
+          { cells: ['العروض المسجّلة', '5425', '5397', '−28'] },
+          { cells: ['العروض الجديدة', '44', '27', '—'] },
+          { cells: ['الحصة المصنّعة في الجزائر', '74,2 %', '74,8 %', '+0,6 نقطة'] },
+          { cells: ['المواد الفعالة (DCI)', '1413', '1395', '−18'] },
+          { cells: ['المخابر أصحاب مقررات التسجيل', '536', '532', '−4'] },
+          { cells: ['الأدوية الحيوية (BIO)', '58', '58', '='] },
+          { cells: ['العروض في تعليق مؤقت', '—', '87', 'قائمة جديدة'] },
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'info',
+        text: '**لماذا انخفض العدد الإجمالي؟** انتقل 55 عرضًا من قائمة أوت إلى القائمة الجديدة للتعليق المؤقت، ولم تعوّض العروض الـ27 الجديدة هذا الخروج.',
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-ar-3.webp', ...IMG, alt: 'بطاقة المقارنة بين أوت وأكتوبر 2026: العروض، الجديد، الحصة المصنّعة في الجزائر، المواد الفعالة، المخابر، الأدوية الحيوية، التعليق المؤقت' },
+
+      { type: 'h2', title: '87 عرضًا في تعليق مؤقت' },
+      {
+        type: 'paragraph',
+        text: 'هذه هي المستجدة الحقيقية في هذه النسخة: **قائمة منفصلة للعروض في تعليق مؤقت**، تضم **87 عرضًا** (73 علامة تجارية، 50 مادة فعالة)، أغلبها **أشكال قابلة للحقن للاستعمال الاستشفائي**: الأورام (17)، أمراض الدم (17)، الأمراض المعدية (13) والتخدير (11).',
+      },
+      {
+        type: 'list',
+        items: [
+          '**الهيبارينات منخفضة الوزن الجزيئي**: Fragmine (دالتيبارين)، Hibor (بيميبارين).',
+          '**دابيغاتران**: Pradaxa وAmastan، بجرعات 75 و110 و150 ملغ.',
+          '**العلاج الكيميائي بالحقن**: سيتارابين، فينوريلبين، بنداموستين، ميتوكسانترون، دوسيتاكسيل، سيسبلاتين.',
+          '**التخدير**: مخدرات موضعية لطب الأسنان بالأرتيكائين، هالوثان، إيزوفلوران، ريميفنتانيل.',
+          '**الأعصاب والطب العقلي**: Dépakine 200 ملغ، كلونازيبام 2 ملغ، Haldol وNozinan حقنًا.',
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'warning',
+        text: 'التعليق المؤقت ليس سحبًا نهائيًا. قبل تعديل أي علاج، تحقّقوا من بطاقة الدواء ومن البلاغات الرسمية، واستشيروا الطبيب أو الصيدلي.',
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-ar-4.webp', ...IMG, alt: '87 عرضًا في تعليق مؤقت: الأورام، أمراض الدم، الأمراض المعدية، التخدير' },
+      { type: 'h3', title: 'القائمة الكاملة للعروض في تعليق مؤقت' },
+      {
+        type: 'table',
+        headers: ['العلامة التجارية', 'DCI', 'الجرعة', 'صاحب المقرر'],
+        rows: SUSPENSIONS.map(r => ({ cells: r.cells.map(ltr) })),
+      },
+
+      { type: 'h2', title: 'حصيلة 2026: 162 عرضًا جديدًا في سنة' },
+      {
+        type: 'paragraph',
+        text: 'بين نسخة **فيفري** ونسخة **أكتوبر 2026**، دخل المدونة **162 عرضًا صيدلانيًا جديدًا** (125 دواءً): 46 في أفريل، 45 في جوان، 44 في أوت و27 في أكتوبر.',
+      },
+      {
+        type: 'table',
+        headers: ['نسخة 2026', 'العروض', 'الجديدة', 'المصنّعة في الجزائر', 'DCI'],
+        rows: [
+          { cells: ['فيفري', '5298', '—', '74,6 %', '1388'] },
+          { cells: ['أفريل', '5337', '46', '74,6 %', '1388'] },
+          { cells: ['جوان', '5381', '45', '74,4 %', '1400'] },
+          { cells: ['أوت', '5425', '44', '74,2 %', '1413'] },
+          { cells: ['أكتوبر', '5397', '27', '74,8 %', '1395'] },
+        ],
+      },
+      {
+        type: 'list',
+        items: [
+          '**61 %** من العروض الجديدة لهذه السنة **مصنّعة في الجزائر** (99 من 162).',
+          '**عرض من كل أربعة يخص الأورام** (42)، يليه الاستقلاب والسكري (18) ثم الأمراض المعدية (16).',
+          '**المخابر الأكثر نشاطًا**: مجمع صيدال (19 عرضًا جديدًا)، Biopharm (9)، El Kendi (9)، Hikma Pharma Algeria (8)، Inpha-Medis (8).',
+          '**الأنواع**: 110 أدوية جنيسة، 44 دواءً مرجعيًا و8 أدوية حيوية.',
+        ],
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-ar-5.webp', ...IMG, alt: 'حصيلة 2026: 162 عرضًا جديدًا، 46 في أفريل، 45 في جوان، 44 في أوت، 27 في أكتوبر؛ 61 % مصنّعة في الجزائر' },
+
+      { type: 'h2', title: 'توجهات 2026' },
+      { type: 'h3', title: '1. علاج الأورام المبتكر يصل' },
+      {
+        type: 'paragraph',
+        text: '**Enhertu** (تراستوزوماب ديروكستيكان)، **Lorbrena** (لورلاتينيب)، **Nubeqa** (دارولوتاميد)، **Imdylltra** (تارلاتاماب)، **Koselugo** (سيلوميتينيب): جزيئات حديثة تدخل المدونة، وأشكال **تحت الجلد** (Ocrevus، Tecentriq) تُبسّط طريقة الإعطاء.',
+      },
+      { type: 'h3', title: '2. العلاجات الحيوية تُصنَّع في الجزائر' },
+      {
+        type: 'paragraph',
+        text: 'تراستوزوماب، دينوسوماب، بيمبروليزوماب، وكذلك **العامل الثامن المؤتلف للتخثر** (Octofactor، مجمع صيدال) و**فلوروديوكسي غلوكوز (FDG-18F)** للتصوير المقطعي بالإصدار البوزيتروني (Biopharm): لم يعد الإنتاج المحلي مقتصرًا على الأشكال الفموية التقليدية.',
+      },
+      { type: 'h3', title: '3. الأمراض النادرة تدخل المدونة' },
+      {
+        type: 'paragraph',
+        text: '**Oxlumo** (لوماسيران، فرط أوكسالات البول الأولي)، **Bylvay** (أوديفيكسيبات)، **Kanuma** (سيبيليباز ألفا)، **Strensiq** (أسفوتاز ألفا)، **Carbaglu** (حمض الكارغلوميك): 2026 سنة وصول علاجات لأمراض نادرة.',
+      },
+      { type: 'h3', title: '4. الاستقلاب، القلب والكلى، والشقيقة' },
+      {
+        type: 'paragraph',
+        text: '**Mounjaro** (تيرزيباتيد)، **Firialta** (فينيرينون)، **Anoro Ellipta** (يوميكليدينيوم/فيلانتيرول) في الانسداد الرئوي المزمن، **Vydura** (ريميجيبانت) في الشقيقة، **Metalyse** (تينيكتيبلاز) في احتشاء عضلة القلب.',
+      },
+      { type: 'image', src: '/articles/octobre-2026/visuel-ar-6.webp', ...IMG, alt: 'توجهات 2026: علاج الأورام المبتكر، العلاجات الحيوية المصنّعة في الجزائر، الأمراض النادرة، الاستقلاب والقلب والكلى' },
+
+      { type: 'h2', title: 'كل شيء على DwaDZ' },
+      {
+        type: 'list',
+        items: [
+          'لكل دواء في هذه القوائم **بطاقة**: السعر، البدائل، الملخص الرسمي لخصائص المنتج (RCP). اكتبوا اسمه في [البحث](/recherche).',
+          '**الجديد** و**السحب** متابَعان مع كل نسخة جديدة: [التنبيهات](/alertes).',
+          'شاركوا هذا المقال أو الصور مع زملائكم: كل شيء مجاني.',
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        text: '**المنهجية**: أرقام حسبتها DwaDZ انطلاقًا من المدونة الوطنية للمواد الصيدلانية للاستعمال البشري، نسخ فيفري إلى أكتوبر 2026. العرض الجديد هو سطر غير موجود في النسخة السابقة (التجديدات لا تُحتسب). «مصنّع في الجزائر» يوافق الحالة F في المدونة. معلومات توثيقية لا تعوّض رأي مهني الصحة.',
       },
     ],
   },

@@ -35,7 +35,7 @@ export function AnnonceOctobre2026({ lang }: { lang: Lang }) {
           ? 'وحصيلة 2026: 162 عرضًا جديدًا، 61 % مصنّعة في الجزائر.'
           : 'Et le bilan 2026 : 162 nouvelles présentations, dont 61 % fabriquées en Algérie.'}
         <span className="annonce-rcp-liens">
-          <Link href={`/articles/${ARTICLE_OCTOBRE_2026_SLUG}`}>{ar ? 'اكتشف الحصيلة وجدول المقارنة (بالفرنسية) ←' : 'Nouveautés, fiche comparative et bilan →'}</Link>
+          <Link href={`/articles/${ARTICLE_OCTOBRE_2026_SLUG}${ar ? '-ar' : ''}`}>{ar ? 'الجديد، جدول المقارنة والحصيلة ←' : 'Nouveautés, fiche comparative et bilan →'}</Link>
         </span>
       </div>
       <button type="button" className="annonce-rcp-fermer" onClick={fermer} aria-label={ar ? 'إغلاق' : 'Fermer l’annonce'}>×</button>
