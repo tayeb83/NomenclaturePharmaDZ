@@ -8,6 +8,7 @@ import { SearchBox } from '@/components/search/SearchBox'
 import { HeroNiche } from '@/components/layout/Bandeau'
 import { AnnonceRcp } from '@/components/ui/AnnonceRcp'
 import { AnnonceApplication } from '@/components/ui/AnnonceApplication'
+import { AnnonceOctobre2026 } from '@/components/ui/AnnonceOctobre2026'
 import { getFeaturedArticles } from '@/lib/articles'
 import type { PopularPage, PopularSearch } from '@/lib/queries'
 
@@ -100,6 +101,7 @@ export function HomeClient({
                   )}
             </p>
 
+            <AnnonceOctobre2026 lang={lang} />
             <AnnonceApplication lang={lang} />
             <AnnonceRcp lang={lang} />
             <SearchBox />
