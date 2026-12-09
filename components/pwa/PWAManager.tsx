@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 
 /** Page tutoriel : bouton « Ouvrir l'application » et étapes d'installation par téléphone. */
@@ -12,13 +12,25 @@ const BANNER_HEIGHT = 52
  * 1. Enregistre le service worker du site (/sw.js)
  * 2. Affiche en permanence, en bas de chaque page, un bandeau qui mène à
  *    la page /application (ouverture de l'app web DwaDZ et tutoriel d'installation).
- *    Le bandeau ne se ferme pas (choix éditorial).
+ *    Le bandeau ne se ferme pas (choix éditorial). Téléphones et tablettes
+ *    seulement : sur ordinateur, il n'y a rien à installer.
  */
+
+/** Téléphone ou tablette (l'iPad récent se présente comme un Mac tactile). */
+function isMobileDevice(): boolean {
+  const ua = navigator.userAgent
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
 export function PWAManager() {
   const { lang } = useLanguage()
   const t = (fr: string, ar: string) => (lang === 'ar' ? ar : fr)
+  // Décidé après le montage (le serveur ne connaît pas l'appareil) : rien sur ordinateur.
+  const [mobile, setMobile] = useState(false)
 
   useEffect(() => {
+    setMobile(isMobileDevice())
+
     // En dev, un SW peut mettre en cache des chunks Next obsolètes
     // et provoquer des erreurs runtime après refresh (ex: options.factory / webpack).
     if ('serviceWorker' in navigator) {
@@ -39,6 +51,8 @@ export function PWAManager() {
     window.addEventListener('beforeinstallprompt', handler)
     return () => window.removeEventListener('beforeinstallprompt', handler)
   }, [])
+
+  if (!mobile) return null
 
   return (
     <>
