@@ -517,7 +517,7 @@ export function GardeCommuneClient({
               presque jamais). Une seconde suit six pharmacies plus loin dans
               les longues listes. Une grille par segment plutôt qu'un index
               dans le map : l'emplacement ne se remonte pas quand le tri change. */}
-          {decouperPourPubs(sortedSchedule, 2, 6, 2).map((segment, k) => (
+          {decouperPourPubs(sortedSchedule, 4, 10, 1).map((segment, k) => (
             <Fragment key={`segment-${k}`}>
               {k > 0 && <AdInContent placement="list" style={{ margin: '14px auto' }} />}
               <div style={{ display: 'grid', gap: 10 }}>

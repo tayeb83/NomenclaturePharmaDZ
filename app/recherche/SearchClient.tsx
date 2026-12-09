@@ -766,10 +766,10 @@ export function SearchClient({
               )}
             </div>
           )}
-          {/* Une pub après les 3 premiers résultats, puis toutes les 8 fiches
-              (3 au plus) : les longues listes n'en montraient qu'une seule.
+          {/* Pubs allégées : une après les 5 premiers résultats, une seconde
+              seulement après le 20e (2 au plus) — les résultats d'abord.
               Clé stable par segment : la pub ne se remonte pas au filtrage. */}
-          {!loading && decouperPourPubs(filteredResults, 3, 8, 3).map((segment, k) => (
+          {!loading && decouperPourPubs(filteredResults, 5, 15, 2).map((segment, k) => (
             <Fragment key={`segment-${k}`}>
               {k > 0 && <AdInContent placement="list" style={{ margin: '16px auto' }} />}
               {segment.items.map((d, i) => (
