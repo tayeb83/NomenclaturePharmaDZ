@@ -1105,7 +1105,7 @@ export type PopularSearch = {
 
 /** Les chemins sans intérêt dans un index public (accueil, back-office, API). */
 const POPULAR_PAGES_EXCLUDED_PATHS = ['/', '/ar', '/admin', '/ar/admin']
-const POPULAR_PAGES_EXCLUDED_PREFIXES = ['/admin/', '/ar/admin/', '/api/', '/pro/leads']
+const POPULAR_PAGES_EXCLUDED_PREFIXES = ['/admin/', '/ar/admin/', '/api/', '/pro/leads', '/app/']
 
 /** Le titre stocké vient de document.title : il porte le suffixe du site. */
 const PAGE_TITLE_SITE_SUFFIX = /\s*[|–—-]\s*(dwadz|pharma\s*dz|pharmaveille[\s-]*dz)\s*$/i
