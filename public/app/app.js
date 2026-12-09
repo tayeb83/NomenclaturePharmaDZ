@@ -84,6 +84,7 @@
     }
 
     showAdFor(name);
+    if (name !== 'home') trackAppEvent('/app/ecran/' + name);
 
     if (name === 'nomenclature') {
       if (state.nom.items.length === 0) loadNomenclaturePage(true);
@@ -886,6 +887,7 @@
     localStorage.setItem('dwadz.recentSearches', JSON.stringify(state.recent));
   }
 
+  var lastTrackedSearch = '';
   async function runSearch() {
     var q = searchQuery.value.trim();
     var labo = searchLabo.value.trim();
@@ -922,6 +924,7 @@
       pushRecentSearch(q);
       renderRecentChips();
       renderSearchResults();
+      if (key !== lastTrackedSearch) { lastTrackedSearch = key; trackAppEvent('/app/recherche'); }
     } catch (err) {
       console.error('[recherche] search failed:', err);
       searchList.innerHTML = errorStateHtml(err, 'error.search', 'searchRetry');
@@ -1200,8 +1203,11 @@
         escapeHtml([a.dosage, a.forme, a.labo].filter(Boolean).join(' · ')) + '</span></button>';
     }).join('');
 
+    var siteUrl = safeHttps(data.url);
     box.innerHTML =
       rows +
+      (siteUrl ? '<a class="site-fiche-btn" id="sheetSiteFiche" href="' + escapeHtml(siteUrl) + '" target="_blank" rel="noopener">' +
+        '<span>' + escapeHtml(t('fiche.siteFull')) + '</span><small>' + escapeHtml(t('fiche.siteFullDesc')) + '</small></a>' : '') +
       (SANTE_REDUITE ? '' : section(t('fiche.allergies'), (data.allergies || []).length, allergiesFicheHtml(data.allergies), false)) +
       section(t('fiche.rcp'), (data.rcps || []).length, rcpHtml(data.rcps), true) +
       (ref.source === 'retrait' || SANTE_REDUITE ? '' : section(t('fiche.interactions'), nInter, interBody, nInter > 0 && nInter <= 8)) +
@@ -1209,7 +1215,6 @@
       section(t('fiche.alternatifs'), alts.length, altsHtml, false) +
       '<div class="sheet-actions">' +
       (ref.source === 'retrait' || SANTE_REDUITE ? '' : '<button id="sheetInterCheck">' + escapeHtml(t('fiche.checkInter')) + '</button>') +
-      extLink(data.url, t('fiche.site')) +
       '</div>';
 
     box.querySelectorAll('[data-alt]').forEach(function (btn) {
@@ -1218,6 +1223,9 @@
         if (a) openDetailSheet(a);
       });
     });
+    var siteBtn = document.getElementById('sheetSiteFiche');
+    if (siteBtn) siteBtn.addEventListener('click', function () { trackAppEvent('/app/fiche-site', med.nom_marque || item.nom_marque); });
+    trackAppEvent('/app/fiche', med.nom_marque || item.nom_marque || item.dci);
     var checkBtn = document.getElementById('sheetInterCheck');
     if (checkBtn) {
       checkBtn.addEventListener('click', function () {
@@ -2635,10 +2643,31 @@
     } catch (e) { /* pas de fichier de version ou hors ligne : rien à signaler */ }
   }
 
+  // ---------------- Statistiques d'usage (anonymes) ----------------
+  // Alimente les statistiques du site (page_visit_events) sous le préfixe
+  // /app/ : ouvertures, écrans, recherches et fiches consultées. Aucune donnée
+  // personnelle (ni identifiant, ni texte saisi). Désactivé dans la version
+  // Google Play pour rester conforme à sa déclaration « aucune donnée collectée ».
+  var TRACK_ON = !(IS_NATIVE && CANAL === 'play');
+  var TRACK_ORIGIN = IS_NATIVE ? 'app-' + PLATFORM + '-' + CANAL
+    : (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? 'pwa-installee' : 'pwa-navigateur';
+  function trackAppEvent(path, title) {
+    if (!TRACK_ON) return;
+    try {
+      var body = { page_path: path, page_title: String(title || 'Application DwaDZ').slice(0, 120), referrer: TRACK_ORIGIN };
+      if (!IS_NATIVE && API_BASE === location.origin && navigator.sendBeacon) {
+        navigator.sendBeacon('/api/analytics/page-visit', new Blob([JSON.stringify(body)], { type: 'application/json' }));
+      } else {
+        apiPost('/api/analytics/page-visit', body).catch(function () {});
+      }
+    } catch (e) { /* statistiques facultatives */ }
+  }
+
   // ---------------- Init ----------------
   I18N.applyStaticDom();
   if (PLATFORM === 'android' && CANAL === 'apk') checkApkUpdate();
   showAdFor(state.view);
+  trackAppEvent('/app/ouverture');
   updatePushToggleUI();
   setupPushListeners();
   if (pushIsEnabled()) registerPush();

@@ -896,3 +896,9 @@ html, body {
 #view-recherche .ad-zone { margin: 0; padding: 6px 12px calc(6px + var(--safe-bottom)); max-height: 120px; overflow: hidden; border-top: 1px solid rgba(0,0,0,0.06); }
 /* bloc non rempli par AdSense : rien n'apparaît */
 .ad-zone:has(ins[data-ad-status="unfilled"]) { display: none; }
+
+/* Lien vers la fiche complète du site */
+.site-fiche-btn { display: flex; flex-direction: column; gap: 2px; margin: 12px 0; padding: 12px 14px; border-radius: 12px;
+  background: var(--accent-strong); color: #fff; text-decoration: none; font-weight: 700; text-align: center; }
+.site-fiche-btn small { font-weight: 400; font-size: 0.75rem; opacity: 0.9; }
+.site-fiche-btn:active { opacity: 0.85; }
