@@ -20,7 +20,8 @@ type NavDropdown = {
   type: 'dropdown'
   id: string
   label: string
-  links: { href: string; label: string }[]
+  /** liens rangés par groupe (titre affiché au-dessus de chaque groupe) */
+  groups: { title: string; links: { href: string; label: string }[] }[]
 }
 type NavItem = NavLink | NavDropdown
 
@@ -38,7 +39,13 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
 
   const navItems = useMemo<NavItem[]>(() => {
     const fr = lang !== 'ar'
+    // Barre : les 4 tâches les plus fréquentes. Tout le reste est rangé dans « Plus », par groupe.
     return [
+      {
+        type: 'link',
+        href: '/recherche',
+        label: fr ? 'Médicaments' : 'الأدوية',
+      },
       {
         type: 'link',
         href: '/pharmacie-de-garde',
@@ -47,8 +54,8 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
       },
       {
         type: 'link',
-        href: '/recherche',
-        label: fr ? 'Médicaments' : 'الأدوية',
+        href: '/outils/comparateur-medicaments',
+        label: fr ? 'Comparateur' : 'المقارنة',
       },
       {
         type: 'link',
@@ -57,55 +64,50 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
         match: ['/alertes', '/retraits'],
       },
       {
-        type: 'link',
-        href: '/outils',
-        label: fr ? 'Outils' : 'الأدوات',
-        exclude: ['/outils/comparateur-medicaments'],
-        match: ['/outils', '/comparateur', '/veille', '/medicaments-critiques', '/classes-therapeutiques'],
-      },
-      {
-        type: 'link',
-        href: '/outils/comparateur-medicaments',
-        label: fr ? 'Comparateur' : 'المقارنة',
-      },
-      {
-        type: 'link',
-        href: '/observatoire',
-        label: fr ? '📊 Observatoire' : '📊 المرصد',
-      },
-      {
-        type: 'link',
-        href: '/application',
-        label: fr ? '📲 Application' : '📲 التطبيق',
-      },
-      {
-        type: 'link',
-        href: '/articles',
-        label: fr ? 'Articles' : 'المقالات',
-        match: ['/articles'],
-      },
-      // Fonctions en cours d'essai (recherche guidée, terminologies) : réservées à l'admin, absentes pour les autres
-      ...(isAdmin ? [{
-        type: 'link' as const,
-        href: '/lab',
-        label: fr ? '🧪 Lab' : '🧪 المختبر',
-        match: ['/lab', '/terminologies'],
-      }] : []),
-      {
         type: 'dropdown',
         id: 'plus',
         label: fr ? 'Plus' : 'المزيد',
-        links: [
-          { href: '/specialites', label: fr ? '🗂️ Spécialités' : '🗂️ التخصصات' },
-          { href: '/substitution', label: fr ? '♻️ Substitution générique' : '♻️ الاستبدال الجنيس' },
-          { href: '/pharmacies', label: fr ? '📍 Annuaire des pharmacies' : '📍 دليل الصيدليات' },
-          { href: '/graphe', label: fr ? '🕸️ Graphes' : '🕸️ الرسوم البيانية' },
-          { href: '/videos', label: fr ? '🎬 Vidéos' : '🎬 فيديوهات' },
-          { href: '/training', label: fr ? 'Training QCM' : 'تدريب QCM' },
-          { href: '/pro', label: fr ? '💼 Espace Pro' : '💼 الفضاء المهني' },
-          { href: '/a-propos', label: fr ? 'ℹ️ À propos' : 'ℹ️ حول المنصة' },
-          { href: '/contact', label: fr ? '✉️ Contact' : '✉️ اتصل بنا' },
-          ...(isAdmin ? [{ href: '/admin', label: fr ? '🛠 Admin' : '🛠 الإدارة' }] : []),
+        groups: [
+          {
+            title: fr ? 'Données' : 'البيانات',
+            links: [
+              { href: '/observatoire', label: fr ? '📊 Observatoire' : '📊 المرصد' },
+              { href: '/diff', label: fr ? '🆕 Nouveautés' : '🆕 المستجدات' },
+              { href: '/classes-therapeutiques', label: fr ? '🧬 Classes ATC' : '🧬 الأصناف العلاجية' },
+              { href: '/specialites', label: fr ? '🗂️ Spécialités' : '🗂️ التخصصات' },
+            ],
+          },
+          {
+            title: fr ? 'Services' : 'الخدمات',
+            links: [
+              { href: '/substitution', label: fr ? '♻️ Substitution générique' : '♻️ الاستبدال الجنيس' },
+              { href: '/pharmacies', label: fr ? '📍 Annuaire des pharmacies' : '📍 دليل الصيدليات' },
+              { href: '/outils', label: fr ? '🧰 Outils' : '🧰 الأدوات' },
+              { href: '/application', label: fr ? '📲 Application' : '📲 التطبيق' },
+              { href: '/pro', label: fr ? '💼 Espace Pro' : '💼 الفضاء المهني' },
+            ],
+          },
+          {
+            title: fr ? 'Apprendre' : 'التعلّم',
+            links: [
+              { href: '/articles', label: fr ? '📰 Articles' : '📰 المقالات' },
+              { href: '/videos', label: fr ? '🎬 Vidéos' : '🎬 فيديوهات' },
+              { href: '/training', label: fr ? '✍️ Training QCM' : '✍️ تدريب QCM' },
+              { href: '/graphe', label: fr ? '🕸️ Graphes' : '🕸️ الرسوم البيانية' },
+            ],
+          },
+          {
+            title: 'DwaDZ',
+            links: [
+              { href: '/a-propos', label: fr ? 'ℹ️ À propos' : 'ℹ️ حول المنصة' },
+              { href: '/contact', label: fr ? '✉️ Contact' : '✉️ اتصل بنا' },
+              // Fonctions en cours d'essai et administration : réservées à l'admin
+              ...(isAdmin ? [
+                { href: '/lab', label: fr ? '🧪 Lab' : '🧪 المختبر' },
+                { href: '/admin', label: fr ? '🛠 Admin' : '🛠 الإدارة' },
+              ] : []),
+            ],
+          },
         ],
       },
     ]
@@ -153,7 +155,7 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
               )
             }
 
-            const isGroupActive = item.links.some(l => isActiveHref(pathname, l.href))
+            const isGroupActive = item.groups.some(g => g.links.some(l => isActiveHref(pathname, l.href)))
             const isOpen = openDropdown === item.id
 
             return (
@@ -166,21 +168,26 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
                 >
                   {item.label} <span className="site-nav-caret">▾</span>
                 </button>
-                <div className="site-nav-dropdown-menu">
-                  {item.links.map(l => {
-                    const isActive = isActiveHref(pathname, l.href)
-                    return (
-                      <Link
-                        key={l.href}
-                        href={l.href}
-                        className={`site-nav-dropdown-item${isActive ? ' active' : ''}`}
-                        onClick={close}
-                        aria-current={isActive ? 'page' : undefined}
-                      >
-                        {l.label}
-                      </Link>
-                    )
-                  })}
+                <div className="site-nav-dropdown-menu site-nav-mega">
+                  {item.groups.map(g => (
+                    <div key={g.title} className="site-nav-group">
+                      <div className="site-nav-group-title">{g.title}</div>
+                      {g.links.map(l => {
+                        const isActive = isActiveHref(pathname, l.href)
+                        return (
+                          <Link
+                            key={l.href}
+                            href={l.href}
+                            className={`site-nav-dropdown-item${isActive ? ' active' : ''}`}
+                            onClick={close}
+                            aria-current={isActive ? 'page' : undefined}
+                          >
+                            {l.label}
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  ))}
                 </div>
               </li>
             )

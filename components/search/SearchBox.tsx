@@ -12,8 +12,9 @@ import { useSuggestions } from './useSuggestions'
  * Recherche de l'accueil, en trois onglets comme /recherche :
  * médicament (autocomplétion marques, substances, laboratoires), recherche guidée, pharmacie de garde.
  * Sans JavaScript, le formulaire du premier onglet fonctionne quand même (GET /recherche?q=…).
+ * `simple` : la barre de recherche seule (accueil) ; la garde et la recherche guidée sont alors des liens à côté.
  */
-export function SearchBox() {
+export function SearchBox({ simple = false }: { simple?: boolean } = {}) {
   const { lang } = useLanguage()
   const ar = lang === 'ar'
   const t = (fr: string, a: string) => (ar ? a : fr)
@@ -28,11 +29,15 @@ export function SearchBox() {
   const sg = useSuggestions(q, s => { setQ(s.label); go(s.label, s.kind === 'dci') })
 
   return (
-    <div className="home-search-wrap">
-      <p className="home-question" id="home-question">
-        {t('Que cherchez-vous ?', 'عمّ تبحث؟')} <span>{t('Choisissez un mode', 'اختر نمط البحث')}</span>
-      </p>
-      <ModesRecherche mode={mode} onChange={setMode} ar={ar} labelledBy="home-question" />
+    <div className={`home-search-wrap${simple ? ' simple' : ''}`}>
+      {!simple && (
+        <>
+          <p className="home-question" id="home-question">
+            {t('Que cherchez-vous ?', 'عمّ تبحث؟')} <span>{t('Choisissez un mode', 'اختر نمط البحث')}</span>
+          </p>
+          <ModesRecherche mode={mode} onChange={setMode} ar={ar} labelledBy="home-question" />
+        </>
+      )}
 
       {mode === 'medicament' && (
         <>
@@ -54,7 +59,7 @@ export function SearchBox() {
               <SuggestionList id="home-sg" items={sg.items} active={sg.active} lang={lang} onPick={sg.pick} onHover={sg.setActive} />
             )}
           </form>
-          <p className="home-mode-aide">{t('Filtrez ensuite par voie, forme, dosage ou origine, ou ajoutez des conditions avancées (ET / OU).', 'ثم صفِّ حسب الطريقة والشكل والجرعة والمصدر، أو أضف شروطًا متقدمة (و / أو).')}</p>
+          {!simple && <p className="home-mode-aide">{t('Filtrez ensuite par voie, forme, dosage ou origine, ou ajoutez des conditions avancées (ET / OU).', 'ثم صفِّ حسب الطريقة والشكل والجرعة والمصدر، أو أضف شروطًا متقدمة (و / أو).')}</p>}
         </>
       )}
 
