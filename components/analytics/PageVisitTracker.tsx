@@ -7,7 +7,8 @@ export function PageVisitTracker() {
   const pathname = usePathname()
 
   useEffect(() => {
-    if (!pathname) return
+    // L'administration n'entre pas dans l'audience du site.
+    if (!pathname || pathname === '/admin' || pathname.startsWith('/admin/')) return
 
     const payload = {
       page_path: pathname,

@@ -10,9 +10,9 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url)
-    const daysParam = Number(searchParams.get('days') || 30)
-    const { getAdminAnalyticsStats } = await import('@/lib/queries')
-    const stats = await getAdminAnalyticsStats(daysParam)
+    const days = Number(searchParams.get('days') || 30)
+    const { getAnalyticsDashboard } = await import('@/lib/admin-analytics')
+    const stats = await getAnalyticsDashboard(days)
 
     return NextResponse.json(stats, {
       headers: { 'Cache-Control': 'private, no-store' },
