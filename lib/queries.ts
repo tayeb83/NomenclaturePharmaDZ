@@ -998,6 +998,13 @@ export type PageVisitEventInput = {
   page_path: string
   page_title?: string | null
   referrer?: string | null
+  /** Colonnes ajoutées par sql/45_analytics_visiteurs.sql (ignorées si absentes). */
+  visitor_hash?: string | null
+  device?: string | null
+  browser?: string | null
+  os?: string | null
+  country?: string | null
+  source?: string | null
 }
 
 export type ApiExecEventInput = {
@@ -1019,6 +1026,24 @@ export type TopApiExec = {
 
 export async function recordPageVisit(event: PageVisitEventInput) {
   if (!await hasTable('page_visit_events')) return
+
+  if (await hasColumn('page_visit_events', 'visitor_hash')) {
+    await query(`
+      INSERT INTO page_visit_events (page_path, page_title, referrer, visitor_hash, device, browser, os, country, source)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `, [
+      event.page_path,
+      event.page_title ?? null,
+      event.referrer ?? null,
+      event.visitor_hash ?? null,
+      event.device ?? null,
+      event.browser ?? null,
+      event.os ?? null,
+      event.country ?? null,
+      event.source ?? null,
+    ])
+    return
+  }
 
   await query(`
     INSERT INTO page_visit_events (page_path, page_title, referrer)

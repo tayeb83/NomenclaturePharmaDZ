@@ -19,7 +19,7 @@ function VisitsChart({ data }: { data: { day: string; n: number }[] }) {
   const last = data[data.length - 1]
   const label = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
   return (
-    <svg className="adm-chart" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Visites par jour sur 30 jours">
+    <svg className="adm-chart" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Fréquentation par jour sur 30 jours">
       {[0, 1, 2, 3, 4].map(k => (
         <g key={k}>
           <line x1={l} x2={W - r} y1={y((max * k) / 4)} y2={y((max * k) / 4)} stroke="var(--adm-line)" />
@@ -32,6 +32,22 @@ function VisitsChart({ data }: { data: { day: string; n: number }[] }) {
       <polyline points={pts} fill="none" stroke="var(--adm-accent)" strokeWidth="2.2" strokeLinejoin="round" />
       <circle cx={x(data.length - 1)} cy={y(last.n)} r="4.5" fill="var(--adm-accent)" stroke="var(--adm-surface)" strokeWidth="2" />
     </svg>
+  )
+}
+
+function TopList({ rows, unit }: { rows: { label: string; sub?: string; n: number }[]; unit: string }) {
+  if (!rows.length) return <p className="adm-mu">Aucune donnée sur la période.</p>
+  const max = Math.max(1, ...rows.map(r => r.n))
+  return (
+    <ol className="an-bars">
+      {rows.map((r, i) => (
+        <li key={`${r.label}-${i}`} title={r.sub || r.label}>
+          <span className="an-fill" style={{ width: `${(100 * r.n) / max}%` }} />
+          <span className="an-lab">{r.label}{r.sub && r.sub !== r.label && <small>{r.sub}</small>}</span>
+          <span className="an-val">{nf.format(r.n)} {unit}</span>
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -69,7 +85,7 @@ export default async function AdminPage() {
 
       <div className="adm-kpis">
         <div className="adm-card adm-kpi">
-          <small>Visites (30 jours)</small><b>{fmt(total30)}</b>
+          <small>{d.visitsUnit === 'visiteurs' ? 'Visiteurs (30 jours)' : 'Pages vues (30 jours)'}</small><b>{fmt(total30)}</b>
           <span className={delta === null ? 'adm-mu' : delta >= 0 ? 'adm-up' : 'adm-dn'}>
             {delta === null ? 'Pas de période de comparaison' : `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} % vs 30 jours précédents`}
           </span>
@@ -88,9 +104,19 @@ export default async function AdminPage() {
         </div>
       </div>
 
+      {d.today && (
+        <Link href="/admin/analytics?days=1" className="an-live adm-today">
+          {d.today.active !== null && <><span className="an-dot" aria-hidden /><b>{fmt(d.today.active)}</b><span>en ce moment</span><span className="an-sep">·</span></>}
+          <span>Aujourd’hui :</span>
+          {d.today.visitors !== null && <><b>{fmt(d.today.visitors)}</b><span>visiteurs</span><span className="an-sep">·</span></>}
+          <b>{fmt(d.today.pageviews)}</b><span>pages vues</span>
+          <span className="an-upd">Voir l’audience du jour →</span>
+        </Link>
+      )}
+
       <div className="adm-cols">
         <div className="adm-card">
-          <h3>Visites par jour <Link href="/admin/import?tab=analytics">Voir les analytics →</Link></h3>
+          <h3>{d.visitsUnit === 'visiteurs' ? 'Visiteurs uniques par jour' : 'Pages vues par jour'} <Link href="/admin/analytics">Audience détaillée →</Link></h3>
           {d.visitsByDay ? <VisitsChart data={d.visitsByDay} /> : <p className="adm-mu">Les statistiques de visites ne sont pas disponibles (sql/16_analytics_events.sql).</p>}
         </div>
         <div className="adm-card">
@@ -103,6 +129,17 @@ export default async function AdminPage() {
               </Link>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div className="adm-cols even">
+        <div className="adm-card">
+          <h3>Pages les plus vues (7 jours) <Link href="/admin/analytics?days=7">Tout voir →</Link></h3>
+          <TopList rows={(d.topPages7d || []).map(p => ({ label: (p.title || '').replace(/\s*\|\s*DwaDZ\s*$/i, '') || p.path, sub: p.path, n: p.n }))} unit="vues" />
+        </div>
+        <div className="adm-card">
+          <h3>Recherches les plus cliquées (7 jours)</h3>
+          <TopList rows={(d.topSearches7d || []).map(q => ({ label: q.q, n: q.n }))} unit="clics" />
         </div>
       </div>
 

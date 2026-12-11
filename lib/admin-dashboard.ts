@@ -25,8 +25,13 @@ export async function getSidebarCounts(): Promise<SidebarCounts> {
 }
 
 export type DashboardData = {
+  /** n = visiteurs uniques si la migration 45 est appliquée, sinon pages vues. */
   visitsByDay: { day: string; n: number }[] | null
   visitsPrev: number | null
+  visitsUnit: 'visiteurs' | 'pages vues'
+  today: { visitors: number | null; pageviews: number; active: number | null } | null
+  topPages7d: { path: string; title: string | null; n: number }[] | null
+  topSearches7d: { q: string; n: number }[] | null
   medicaments: number | null
   version: { label: string; date: string | null; nouveautes: number } | null
   gardeTotal: number | null
@@ -36,19 +41,59 @@ export type DashboardData = {
   todo: { trainingPending: number | null; gardeReports: number | null; socialDrafts: number | null; questionsDraft: number | null }
 }
 
+const TZ = 'Africa/Algiers'
+const SITE = `page_path NOT LIKE '/app/%' AND page_path NOT LIKE '/admin%'`
+
 export async function getDashboardData(): Promise<DashboardData> {
+  const enriched = (await safe(async () =>
+    (await query<{ ok: boolean }>(`SELECT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'page_visit_events' AND column_name = 'visitor_hash') AS ok`))[0]?.ok ?? false)) ?? false
+  const metric = enriched ? 'COUNT(DISTINCT visitor_hash)' : 'COUNT(*)'
+  const today = `(NOW() AT TIME ZONE '${TZ}')::date`
+  const localDay = `(created_at AT TIME ZONE '${TZ}')::date`
+
+  const [audienceToday, topPages7d, topSearches7d] = await Promise.all([
+    safe(async () => {
+      const r = (await query<{ visitors: number | null; pageviews: number; active: number | null }>(
+        `SELECT ${enriched ? 'COUNT(DISTINCT visitor_hash)::int' : 'NULL'} AS visitors, COUNT(*)::int AS pageviews,
+                ${enriched ? `COUNT(DISTINCT visitor_hash) FILTER (WHERE created_at >= NOW() - interval '5 minutes')::int` : 'NULL'} AS active
+           FROM page_visit_events WHERE ${localDay} = ${today} AND ${SITE}`,
+      ))[0]
+      return r ?? null
+    }),
+    safe(() =>
+      query<{ path: string; title: string | null; n: number }>(
+        `SELECT page_path AS path,
+                (ARRAY_AGG(page_title ORDER BY created_at DESC) FILTER (WHERE COALESCE(page_title, '') <> ''))[1] AS title,
+                COUNT(*)::int AS n
+           FROM page_visit_events WHERE created_at >= NOW() - interval '7 days' AND ${SITE}
+          GROUP BY page_path ORDER BY n DESC LIMIT 6`,
+      ),
+    ),
+    safe(() =>
+      query<{ q: string; n: number }>(
+        `SELECT LOWER(TRIM(search_query)) AS q, COUNT(*)::int AS n
+           FROM search_click_events WHERE created_at >= NOW() - interval '7 days'
+          GROUP BY 1 ORDER BY n DESC LIMIT 6`,
+      ),
+    ),
+  ])
+
   const [visitsByDay, visitsPrev, medicaments, version, gardeTotal, gardeNoGps, trainingApproved, trainingNew7d, trainingPending, gardeReports, socialDrafts, questionsDraft] =
     await Promise.all([
       safe(() =>
         query<{ day: string; n: number }>(
           `SELECT to_char(d::date, 'YYYY-MM-DD') AS day, COALESCE(v.n, 0)::int AS n
-             FROM generate_series(CURRENT_DATE - 29, CURRENT_DATE, interval '1 day') d
-             LEFT JOIN (SELECT created_at::date AS day, COUNT(*) AS n FROM page_visit_events
-                         WHERE created_at >= CURRENT_DATE - 29 GROUP BY 1) v ON v.day = d::date
+             FROM generate_series(${today} - 29, ${today}, interval '1 day') d
+             LEFT JOIN (SELECT ${localDay} AS day, ${metric} AS n FROM page_visit_events
+                         WHERE ${localDay} >= ${today} - 29 AND ${SITE} GROUP BY 1) v ON v.day = d::date
             ORDER BY d`,
         ),
       ),
-      safe(() => count(`SELECT COUNT(*) AS n FROM page_visit_events WHERE created_at >= CURRENT_DATE - 59 AND created_at < CURRENT_DATE - 29`)),
+      // Période précédente : somme des valeurs quotidiennes, comme la courbe.
+      safe(() => count(`SELECT COALESCE(SUM(n), 0) AS n FROM (
+          SELECT ${metric} AS n FROM page_visit_events
+           WHERE ${localDay} BETWEEN ${today} - 59 AND ${today} - 30 AND ${SITE} GROUP BY ${localDay}) x`)),
       safe(() => count(`SELECT COUNT(*) AS n FROM enregistrements`)),
       safe(async () => {
         const r = (await query<{ version_label: string; reference_date: string | null; total_nouveautes: number }>(
@@ -66,7 +111,11 @@ export async function getDashboardData(): Promise<DashboardData> {
       safe(() => count(`SELECT COUNT(*) AS n FROM training_questions WHERE status = 'draft'`)),
     ])
   return {
-    visitsByDay, visitsPrev, medicaments, version, gardeTotal, gardeNoGps, trainingApproved, trainingNew7d,
+    visitsByDay, visitsPrev, medicaments,
+    visitsUnit: enriched ? 'visiteurs' : 'pages vues',
+    today: audienceToday,
+    topPages7d,
+    topSearches7d, version, gardeTotal, gardeNoGps, trainingApproved, trainingNew7d,
     todo: { trainingPending, gardeReports, socialDrafts, questionsDraft },
   }
 }
