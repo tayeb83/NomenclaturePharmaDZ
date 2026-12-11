@@ -22,6 +22,11 @@ const SESSION_GAP = `interval '30 minutes'`
 /** Début de la période courante / précédente ($1 = nombre de jours). */
 const CUR_START = `((date_trunc('day', NOW() AT TIME ZONE '${TZ}') - ($1::int - 1) * interval '1 day') AT TIME ZONE '${TZ}')`
 const PREV_START = `((date_trunc('day', NOW() AT TIME ZONE '${TZ}') - (2 * $1::int - 1) * interval '1 day') AT TIME ZONE '${TZ}')`
+/**
+ * La période courante s'arrête « maintenant » : la précédente est coupée à la
+ * même durée (hier jusqu'à la même heure, etc.) pour comparer à périmètre égal.
+ */
+const SAME_ELAPSED = (col: string) => `(${col} >= ${CUR_START} OR ${col} < NOW() - $1::int * interval '1 day')`
 /** Audience du site : ni l'appli (/app/*), ni l'administration. */
 const SITE = `page_path NOT LIKE '/app/%' AND page_path NOT LIKE '/admin%'`
 
@@ -57,6 +62,16 @@ export type Breakdown = { label: string; value: number; visitors?: number }
 export type AnalyticsDashboard = {
   days: number
   enriched: boolean
+  /**
+   * Première page vue portant une empreinte visiteur (null : aucune encore).
+   * Les visites antérieures n'ont que la page vue : elles ne comptent ni dans
+   * les visiteurs ni dans les visites.
+   */
+  trackingSince: string | null
+  /** Début de la période affichée (minuit, heure d'Alger). */
+  periodStart: string
+  /** Répartition heure par heure, seulement pour « Aujourd'hui » (days = 1). */
+  hourly: Array<{ hour: number; pageviews: number; visitors: number }> | null
   generatedAt: string
   totals: Totals
   previous: Totals
@@ -182,7 +197,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
              ${E ? `COUNT(DISTINCT (visitor_hash, (created_at AT TIME ZONE '${TZ}')::date))
                       FILTER (WHERE visitor_hash IS NOT NULL)::int` : '0'} AS visitors
       FROM page_visit_events
-      WHERE created_at >= ${PREV_START} AND ${SITE}
+      WHERE created_at >= ${PREV_START} AND ${SAME_ELAPSED('created_at')} AND ${SITE}
       GROUP BY 1`, p), []),
     enriched(() => query<Record<string, unknown> & { cur: boolean }>(`
       WITH ${SESSIONS_CTE}
@@ -191,7 +206,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
              ROUND(100.0 * COUNT(*) FILTER (WHERE pv = 1) / NULLIF(COUNT(*), 0), 1) AS bounce_rate,
              ROUND(AVG(duration))::int AS avg_duration,
              ROUND(AVG(pv)::numeric, 2) AS pages_per_session
-      FROM sess GROUP BY 1`, p), []),
+      FROM sess WHERE ${SAME_ELAPSED('started_at')} GROUP BY 1`, p), []),
 
     // Série quotidienne complète (jours sans visite inclus)
     visits(() => query<DailyRow>(`
@@ -287,7 +302,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
 
     clicks(() => query<{ cur: boolean; n: number }>(`
       SELECT created_at >= ${CUR_START} AS cur, COUNT(*)::int AS n
-      FROM search_click_events WHERE created_at >= ${PREV_START} GROUP BY 1`, p), []),
+      FROM search_click_events WHERE created_at >= ${PREV_START} AND ${SAME_ELAPSED('created_at')} GROUP BY 1`, p), []),
     clicks(() => query<{ search_query: string; clicks: number }>(`
       SELECT LOWER(TRIM(search_query)) AS search_query, COUNT(*)::int AS clicks
       FROM search_click_events WHERE created_at >= ${CUR_START}
@@ -327,6 +342,25 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
       GROUP BY api_path, method ORDER BY calls DESC, api_path LIMIT 20`, p), []) : Promise.resolve([]),
   ])
 
+  const [meta, hourly] = await Promise.all([
+    visits(() => query<{ period_start: string; tracking_since: string | null }>(`
+      SELECT ${CUR_START} AS period_start,
+             ${E ? `(SELECT MIN(created_at) FROM page_visit_events WHERE visitor_hash IS NOT NULL)` : 'NULL'} AS tracking_since`, p), []),
+    days === 1
+      ? visits(() => query<{ hour: number; pageviews: number; visitors: number }>(`
+          SELECT h AS hour, COALESCE(x.pageviews, 0) AS pageviews, COALESCE(x.visitors, 0) AS visitors
+          FROM generate_series(0, 23) h
+          LEFT JOIN (
+            SELECT EXTRACT(HOUR FROM created_at AT TIME ZONE '${TZ}')::int AS hour, COUNT(*)::int AS pageviews,
+                   ${E ? 'COUNT(DISTINCT visitor_hash)::int' : '0'} AS visitors
+            FROM page_visit_events WHERE created_at >= ${CUR_START} AND ${SITE} GROUP BY 1
+          ) x ON x.hour = h
+          WHERE h <= EXTRACT(HOUR FROM NOW() AT TIME ZONE '${TZ}')
+          ORDER BY h`, p), [])
+      : Promise.resolve(null),
+  ])
+  const iso = (v: string | null | undefined) => (v ? new Date(v).toISOString() : null)
+
   const pick = <T extends { cur: boolean }>(rows: T[], cur: boolean) => rows.find(r => r.cur === cur)
   const totalsFor = (cur: boolean): Totals => {
     const a = pick(pvTotals, cur)
@@ -337,6 +371,9 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
   return {
     days,
     enriched: E,
+    trackingSince: iso(meta[0]?.tracking_since),
+    periodStart: iso(meta[0]?.period_start) ?? new Date().toISOString(),
+    hourly,
     generatedAt: new Date().toISOString(),
     totals: totalsFor(true),
     previous: totalsFor(false),

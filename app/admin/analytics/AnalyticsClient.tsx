@@ -114,7 +114,7 @@ export default function AnalyticsClient({ initialDays }: { initialDays: number }
   }, [days, load])
 
   useEffect(() => {
-    if (data && !data.enriched && metric !== 'pageviews') setMetric('pageviews')
+    if (data && (!data.enriched || !data.trackingSince) && metric !== 'pageviews') setMetric('pageviews')
   }, [data, metric])
 
   const exportCsv = () => {
@@ -136,7 +136,9 @@ export default function AnalyticsClient({ initialDays }: { initialDays: number }
 
   const t = data?.totals
   const pv = data?.previous
-  const E = data?.enriched ?? true
+  // Visiteurs disponibles : migration appliquée ET collecte enrichie démarrée.
+  const E = (data?.enriched ?? true) && (data ? !!data.trackingSince : true)
+  const partialFrom = data?.trackingSince && data.trackingSince > data.periodStart ? new Date(data.trackingSince) : null
 
   return (
     <div className="adm-page an-page">
@@ -165,13 +167,26 @@ export default function AnalyticsClient({ initialDays }: { initialDays: number }
           exécutez <code>sql/45_analytics_visiteurs.sql</code> puis redéployez.
         </div>
       )}
+      {data && data.enriched && !data.trackingSince && (
+        <div className="adm-msg">
+          La migration 45 est bien appliquée, mais <b>aucune page vue n’a encore été enregistrée avec une empreinte visiteur</b> :
+          le site en production utilise encore l’ancien code de collecte. Visiteurs, visites, rebond, sources et appareils
+          apparaîtront dès que cette version sera déployée en production. En attendant, seules les pages vues sont comptées.
+        </div>
+      )}
+      {partialFrom && (
+        <div className="adm-msg">
+          Visiteurs et visites comptés depuis le {partialFrom.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} :
+          sur la période choisie, les jours précédents n’ont que des pages vues, et les variations de ces indicateurs ne sont pas comparables.
+        </div>
+      )}
       {!data && loading && <div className="adm-card an-skel">Chargement des statistiques…</div>}
 
       {data && t && pv && (
         <>
           <div className="an-live">
             <span className="an-dot" aria-hidden />
-            <b>{data.realtime.activeVisitors === null ? '—' : fmt(data.realtime.activeVisitors)}</b>
+            <b>{data.realtime.activeVisitors === null || !E ? '—' : fmt(data.realtime.activeVisitors)}</b>
             <span>visiteur{data.realtime.activeVisitors === 1 ? '' : 's'} en ce moment</span>
             <span className="an-sep">·</span>
             <span>{fmt(data.realtime.pageviews30m)} pages vues sur les 30 dernières minutes</span>
@@ -194,16 +209,19 @@ export default function AnalyticsClient({ initialDays }: { initialDays: number }
 
           <div className="adm-card">
             <h3>
-              <span>{METRICS[metric]} par jour</span>
+              <span>{METRICS[metric]} {data.hourly ? 'par heure, aujourd’hui' : 'par jour'}</span>
               <span className="an-seg sm" role="group" aria-label="Indicateur">
-                {(Object.keys(METRICS) as Metric[]).map(m => (
+                {(Object.keys(METRICS) as Metric[]).filter(m => !data.hourly || m !== 'sessions').map(m => (
                   <button key={m} className={metric === m ? 'on' : ''} disabled={!E && m !== 'pageviews'} onClick={() => setMetric(m)}>{METRICS[m]}</button>
                 ))}
               </span>
             </h3>
-            <DailyChart rows={data.daily} metric={metric} />
+            {data.hourly
+              ? <HourlyChart rows={data.hourly} metric={metric === 'sessions' ? 'pageviews' : metric} />
+              : <DailyChart rows={data.daily} metric={metric} />}
             <p className="an-note">
-              Variations calculées par rapport {data.days === 1 ? 'à la veille' : `aux ${data.days} jours précédents`}. Les barres claires signalent le week-end (vendredi, samedi).
+              Chaque chiffre est compté sur le site public seulement (hors appli /app et hors administration), de minuit à maintenant en heure d’Alger.
+              Variations calculées par rapport {data.days === 1 ? 'à hier à la même heure' : `aux ${data.days} jours précédents, arrêtés à la même heure`}. {data.hourly ? '' : 'Les barres claires signalent le week-end (vendredi, samedi).'}
             </p>
           </div>
 
@@ -221,8 +239,8 @@ export default function AnalyticsClient({ initialDays }: { initialDays: number }
           </div>
 
           <div className="an-grid three">
-            <BarList title="Sources de trafic" rows={data.sources} unit="visites" empty={E ? undefined : 'Nécessite la migration 45.'} />
-            <BarList title="Pages d’entrée" rows={data.entryPages} unit="visites" empty={E ? undefined : 'Nécessite la migration 45.'} />
+            <BarList title="Sources de trafic" rows={data.sources} unit="visites" empty={E ? undefined : data.enriched ? 'En attente du nouveau code de collecte en production.' : 'Nécessite la migration 45.'} />
+            <BarList title="Pages d’entrée" rows={data.entryPages} unit="visites" empty={E ? undefined : data.enriched ? 'En attente du nouveau code de collecte en production.' : 'Nécessite la migration 45.'} />
             <BarList title="Rubriques" rows={data.sections} unit="pages vues" />
             <BarList title="Appareils" rows={data.devices.map(r => ({ ...r, label: DEVICE_LABELS[r.label] || r.label }))} unit="visiteurs" share />
             <BarList title="Pays" rows={data.countries.map(r => ({ ...r, label: r.label === 'Inconnu' ? '🌐 Inconnu' : `${flag(r.label)} ${regionName(r.label)}` }))} unit="visiteurs" share />
@@ -297,12 +315,16 @@ function Kpi({ label, value, d, hint, invert, active, onClick }: {
 
 // ─── Graphique quotidien ─────────────────────────────────────
 
+/** Maximum d'axe divisible en 4 graduations entières et « rondes ». */
 function niceMax(v: number): number {
-  if (v <= 4) return 4
-  const p = 10 ** Math.floor(Math.log10(v))
-  const steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
-  for (const s of steps) if (s * p >= v) return s * p
-  return 10 * p
+  const raw = Math.max(1, v) / 4
+  if (raw <= 1) return 4
+  const p = 10 ** Math.floor(Math.log10(raw))
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+    const step = m * p
+    if (step >= raw && Number.isInteger(step)) return 4 * step
+  }
+  return 40 * p
 }
 
 function DailyChart({ rows, metric }: { rows: DailyRow[]; metric: Metric }) {
@@ -361,6 +383,48 @@ function DailyChart({ rows, metric }: { rows: DailyRow[]; metric: Metric }) {
           <div><span>Pages vues</span><span>{fmt(hv.pageviews)}</span></div>
           <div><span>Rebond</span><span>{hv.bounceRate === null ? '—' : `${nf1.format(hv.bounceRate)} %`}</span></div>
           <div><span>Clics recherche</span><span>{fmt(hv.searchClicks)}</span></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function HourlyChart({ rows, metric }: { rows: NonNullable<AnalyticsDashboard['hourly']>; metric: 'visitors' | 'pageviews' }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const W = 960, H = 260, l = 48, r = 12, top = 12, b = 28
+  const max = niceMax(Math.max(1, ...rows.map(x => x[metric])))
+  const slot = (W - l - r) / 24
+  const bw = slot - 6
+  const y = (v: number) => top + (1 - v / max) * (H - top - b)
+  const hv = hover === null ? null : rows.find(x => x.hour === hover)
+  return (
+    <div className="an-chart" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${METRICS[metric]} par heure aujourd’hui`}>
+        {[0, 1, 2, 3, 4].map(k => (
+          <g key={k}>
+            <line x1={l} x2={W - r} y1={y((max * k) / 4)} y2={y((max * k) / 4)} className="an-grid-line" />
+            <text x={l - 8} y={y((max * k) / 4) + 4} textAnchor="end">{nf.format((max * k) / 4)}</text>
+          </g>
+        ))}
+        {Array.from({ length: 24 }, (_, h) => {
+          const row = rows.find(x => x.hour === h)
+          const x = l + h * slot + 3
+          const v = row ? row[metric] : 0
+          const hgt = Math.max(v > 0 ? 2 : 0, H - b - y(v))
+          return (
+            <g key={h}>
+              {row && <path d={roundedTop(x, H - b - hgt, bw, hgt, 4)} className={`an-bar${hover === h ? ' hv' : ''}`} />}
+              {h % 2 === 0 && <text x={x + bw / 2} y={H - 8} textAnchor="middle">{h} h</text>}
+              {row && <rect x={l + h * slot} y={top} width={slot} height={H - top - b} fill="transparent" onMouseEnter={() => setHover(h)} />}
+            </g>
+          )
+        })}
+      </svg>
+      {hv && (
+        <div className="an-tip" style={{ left: `${((l + hv.hour * slot + slot / 2) / W) * 100}%` }}>
+          <b>{hv.hour} h – {hv.hour + 1} h</b>
+          <div><span>Visiteurs</span><span>{fmt(hv.visitors)}</span></div>
+          <div><span>Pages vues</span><span>{fmt(hv.pageviews)}</span></div>
         </div>
       )}
     </div>
