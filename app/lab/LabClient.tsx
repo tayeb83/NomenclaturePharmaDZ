@@ -14,6 +14,13 @@ const CARTES: Carte[] = [
     exemple: { fr: 'amoxicilline → à boire → poudre pour suspension → 250 mg/5 ml', ar: 'أموكسيسيلين ← للشرب ← مسحوق لمعلق ← 250 ملغ/5 مل' },
   },
   {
+    href: '/lab/ontologie',
+    icone: '🧬',
+    fr: { titre: 'Ontologie produit', texte: 'La nomenclature rangée par substance, dosage et forme, sur le modèle des niveaux PhPID d’ISO IDMP : équivalents de composition, associations, correspondances RxNorm et dm+d.' },
+    ar: { titre: 'أنطولوجيا المنتجات', texte: 'المدونة مرتبة حسب المادة الفعالة والجرعة والشكل، على نموذج مستويات PhPID في معيار ISO IDMP: المكافئات في التركيب، والتراكيب المشتركة، والمقابلات مع RxNorm وdm+d.' },
+    exemple: { fr: 'amoxicilline → 500 mg → gélule, et ses équivalents de composition', ar: 'أموكسيسيلين ← 500 ملغ ← كبسولة، ومكافئاتها في التركيب' },
+  },
+  {
     href: '/terminologies',
     icone: '📚',
     fr: { titre: 'Terminologies', texte: 'Les référentiels des fiches : formes, voies et méthodes d’administration (EDQM), unités (UCUM) et classification ATC, en trois langues.' },
