@@ -86,14 +86,24 @@ const baseUcum = (ucum: string, v: number): [number, string] => {
 }
 
 /** « 250 mg/5 mL » → 50 mg/mL ; « 1 g » → 1000 mg. Renvoie la clé et le libellé normalisés d'une force. */
+/** Symbole affiché d'une unité de base. */
+const SYMBOLE: Record<string, string> = { mg: 'mg', mL: 'ml', '[iU]': 'UI' }
+/** Écriture lisible d'une quantité en unité de base : 1000 mg → « 1 g », 0,05 mg → « 50 µg », 1e6 UI → « 1 M UI ». */
+function lisible(v: number, u: string): string {
+  if (u === 'mg' && v >= 1000) return `${nombreFr(v / 1000)} g`
+  if (u === 'mg' && v <= 0.1) return `${nombreFr(v * 1000)} µg`
+  if (u === '[iU]' && v >= 1e6) return `${nombreFr(v / 1e6)} M UI`
+  return `${nombreFr(v)} ${SYMBOLE[u] ?? u}`
+}
+
+/** « 250 mg/5 mL » → 50 mg/ml ; « 1 g » et « 1000 mg » → 1000mg (clé) et « 1 g » (libellé). */
 function cleForce(f: Force): { cle: string; label: string } {
   let [v, u] = baseUcum(f.ucum ?? f.unite, f.valeur)
-  if (!f.denom) return { cle: `${nombre(v)}${u}`, label: `${nombreFr(f.valeur)} ${f.unite}` }
+  if (!f.denom) return { cle: `${nombre(v)}${u}`, label: lisible(v, u) }
   const [dv, du] = baseUcum(f.denom.ucum ?? f.denom.unite, f.denom.valeur)
   v = v / dv
-  const cle = `${nombre(v)}${u}/${du}`
-  const label = f.denom.valeur === 1 ? `${nombreFr(f.valeur)} ${f.unite}/${f.denom.unite}` : `${nombreFr(v)} ${u}/${du}`
-  return { cle, label }
+  // dénominateur sans UCUM (flacon, dose…) : on garde son écriture
+  return { cle: `${nombre(v)}${u}/${du}`, label: `${lisible(v, u)}/${SYMBOLE[du] ?? f.denom.unite}` }
 }
 
 // ─── Construction ───────────────────────────────────────────────────────────
@@ -122,7 +132,8 @@ export function construire(lignes: (LigneNomenclature & { n_enreg?: string | nul
 
     // N1 : exactement ces substances
     const cleN1 = subsTriees.join(' + ')
-    const n1 = obtenir('N1', cleN1, () => ({ label: cleN1, substances: subsTriees, aRelire: false }))
+    const labelN1 = subs.join(' + ')   // ordre d'écriture usuel (AMOXICILLINE + ACIDE CLAVULANIQUE)
+    const n1 = obtenir('N1', cleN1, () => ({ label: labelN1, substances: subsTriees, aRelire: false }))
     cs.forEach(c => n1.parents.add(c.id))
 
     // N2 : substances + force de chacune
@@ -135,12 +146,12 @@ export function construire(lignes: (LigneNomenclature & { n_enreg?: string | nul
       forces = subs.map((s, i) => ({ substance: s, ...dos.quantites[i], denom: dos.denominateur })).sort((a, b) => a.substance.localeCompare(b.substance))
       const ks = forces.map(f => ({ s: f.substance, ...cleForce(f) }))
       cleN2 = `${cleN1}|${ks.map(k => `${k.s} ${k.cle}`).join(' + ')}`
-      labelN2 = ks.map(k => `${k.s} ${k.label}`).join(' + ')
+      labelN2 = subs.map(s => ks.find(k => k.s === s)!).map(k => `${k.s} ${k.label}`).join(' + ')
     } else {
       if (!dos.reconnu) stats.dosageNonReconnu++
       else stats.dosageIncoherent++
       cleN2 = `${cleN1}|?${fold(l.dosage ?? '')}`
-      labelN2 = `${cleN1} ${l.dosage ?? '(dosage non précisé)'}`
+      labelN2 = `${labelN1} ${l.dosage ?? '(dosage non précisé)'}`
     }
     const n2 = obtenir('N2', cleN2, () => ({ label: labelN2, substances: subsTriees, forces, aRelire: !dosageOk }))
     n2.parents.add(n1.id)
@@ -149,7 +160,7 @@ export function construire(lignes: (LigneNomenclature & { n_enreg?: string | nul
     if (!forme.reconnu) stats.formeNonReconnue++
     const f = { id: forme.id, fr: forme.fr, edqm: forme.edqm?.code ?? null, edqmRelation: forme.edqm?.relation ?? null, reconnu: forme.reconnu }
     const cleForme = f.edqm && f.edqmRelation === 'exact' ? `edqm:${f.edqm}` : `dz:${f.id}`
-    const n3 = obtenir('N3', `${cleN1}|${cleForme}`, () => ({ label: `${cleN1}, ${f.fr.toLowerCase()}`, substances: subsTriees, forme: f, aRelire: !f.reconnu }))
+    const n3 = obtenir('N3', `${cleN1}|${cleForme}`, () => ({ label: `${labelN1}, ${f.fr.toLowerCase()}`, substances: subsTriees, forme: f, aRelire: !f.reconnu }))
     n3.parents.add(n1.id)
 
     // N4 : substances + force + forme
@@ -261,10 +272,11 @@ export function versArbre(noeuds: Map<string, Noeud>) {
     enfants.get(p)!.push(n.id)
   }
   const compact = (n: Noeud) => ({
-    id: n.id, niveau: n.niveau, label: n.label, aRelire: n.aRelire,
-    forme: n.forme ? { fr: n.forme.fr, edqm: n.forme.edqm } : undefined,
+    id: n.id, niveau: n.niveau, label: n.label, cle: n.cle, aRelire: n.aRelire, substances: n.substances, parents: [...n.parents].sort(),
+    forces: n.forces?.map(f => ({ substance: f.substance, ...cleForce(f) })),
+    forme: n.forme ? { fr: n.forme.fr, edqm: n.forme.edqm, relation: n.forme.edqmRelation } : undefined,
     enfants: (enfants.get(n.id) ?? []).sort(),
-    specialites: n.specialites.map(s => ({ id: s.id, nom: s.nom, labo: s.labo, pays: s.pays, n_enreg: s.n_enreg, dosage: s.dosageBrut, forme: s.formeBrute })),
+    specialites: n.specialites.map(s => ({ id: s.id, nom: s.nom, statut: s.statut, labo: s.labo, pays: s.pays, n_enreg: s.n_enreg, dosage: s.dosageBrut, forme: s.formeBrute })),
   })
   return {
     racines: [...noeuds.values()].filter(n => n.niveau === 'C').sort((a, b) => a.label.localeCompare(b.label)).map(n => n.id),
