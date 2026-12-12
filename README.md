@@ -192,6 +192,24 @@ Tests : `npm run test:demandes`.
   UCUM, feuille « Anomalies » des corrections à proposer sur la nomenclature, feuille de relecture de l'arabe).
   Les mots manquants s'ajoutent au vocabulaire `MOTS_FORME`. Tests : `npm run test:guide`.
 
+### 🧬 Ontologie produit (Lab : `/lab/ontologie`)
+- La nomenclature rangée en concepts de médicament, sur le modèle des niveaux PhPID d'ISO IDMP (équivalents
+  RxNorm, dm+d, SNOMED CT) : **C** contient la substance → **N1** substance(s) → **N2** + dosage → **N3** + forme
+  → **N4** + dosage + forme → spécialité. Un N4 a deux parents (son N2 et son N3) ; une association « A + B » est
+  rangée sous « contient A » et « contient B ».
+- Regroupements : « 1 G » = « 1000 MG », « 250 MG/5 ML » = « 50 MG/ML », « A/B » = « A + B », formes EDQM.
+  Dosage ou forme non reconnus : nœud gardé et marqué « à relire » (case « À relire » de la page).
+- **Ne touche pas la recherche** : calcul en mémoire (`lib/ontologie-core.ts`, sans base, testable seul ;
+  `lib/ontologie.ts` pour le cache), lecture seule de `enregistrements`, aucune table, aucune migration.
+  Recalculé après chaque import (`invaliderOntologie()` dans la route d'upload), sinon toutes les 6 h.
+- Réservé au Lab (session admin, 404 sinon, hors index) : page `/lab/ontologie`, route `GET /api/lab/ontologie`
+  (`?q=`, `?id=`, `?relire=1`, `?export=ttl|json`).
+- Identifiants (`N4-bd3b372713`) : empreintes de la clé canonique, stables d'un import à l'autre tant que la
+  composition ne change pas ; **provisoires**, ce ne sont pas des PhPID officiels.
+- Export hors site : `DATABASE_URL=... node scripts/ontologie_produit.mts --db --out data/ontologie`.
+  Maquettes des étapes suivantes (bloc sur la fiche, onglet de la page substance) : `docs/maquettes/ontologie-produit.html`.
+- Tests : `npm run test:ontologie`.
+
 ### 🕸️ Graphe de connaissances (recherche)
 - `scripts/kg_export.py` exporte la nomenclature en **RDF/Turtle** (spécialités, substances, ATC en SKOS fr/en/ar,
   laboratoires, pays, retraits, interactions ANSM réifiées) et calcule des **indicateurs** (dépendance à
