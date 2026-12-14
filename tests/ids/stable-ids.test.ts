@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { assignStableIds, type StableIdRow } from '../../lib/stable-ids.ts'
-import { resolveSlug, type SlugIndexEntry } from '../../lib/medicament-url.ts'
+import { resolveSlug, urlsRenumerotees, type SlugIndexEntry } from '../../lib/medicament-url.ts'
 
 const r = (n_enreg: string | null, nom_marque: string, extra: Partial<StableIdRow> = {}): StableIdRow =>
   ({ n_enreg, code: 'C', dci: 'DCI', nom_marque, dosage: '10MG', forme: 'COMPRIME', conditionnement: 'B/30', labo: 'L', ...extra })
@@ -56,4 +56,15 @@ test('une fiche passée aux retraits est retrouvée dans une autre source', () =
 test('slug inconnu ou vide : pas de cible', () => {
   assert.equal(resolveSlug(INDEX, 'inconnu', 'enregistrement', 1), null)
   assert.equal(resolveSlug(INDEX, '', 'enregistrement', 1), null)
+})
+
+test('sitemap de migration : seules les URLs qui redirigent vers une autre fiche', () => {
+  const urls = [
+    '/medicament/enregistrement/3557/dapaflux-10mg-comprime-pellicule',          // renumérotée → 3561
+    '/ar/medicament/enregistrement/3557/dapaflux-10mg-comprime-pellicule',       // idem en arabe
+    '/medicament/enregistrement/3557/biomyxe-30-100ui-ml-suspension-injectable', // déjà juste
+    '/medicament/enregistrement/9/produit-disparu',                               // slug introuvable
+    '/medicament/enregistrement/3557',                                            // sans slug
+  ]
+  assert.deepEqual(urlsRenumerotees(urls, INDEX), urls.slice(0, 2))
 })
