@@ -1,6 +1,7 @@
 import { getCachedSlugIndex } from '@/lib/medicament-cache'
 import { urlsRenumerotees } from '@/lib/medicament-url'
 import anciennes from '@/lib/urls-fiches-gsc.json'
+import { lecteurSlugsAout2026 } from '@/lib/slugs-aout-2026'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
 
@@ -24,7 +25,7 @@ export const maxDuration = 60
 const DATE_CORRECTIF = '2026-12-14'
 
 export async function GET() {
-  const paths = urlsRenumerotees(anciennes.paths, await getCachedSlugIndex())
+  const paths = urlsRenumerotees(anciennes.paths, await getCachedSlugIndex(), await lecteurSlugsAout2026())
   const urls = paths
     .map(p => `  <url><loc>${APP_URL}${p}</loc><lastmod>${DATE_CORRECTIF}</lastmod></url>`)
     .join('\n')

@@ -22,6 +22,7 @@ import { labAccessible } from '@/lib/lab-access'
 import { FormeIcon, VoieIcon, pastilleDeCodeEdqm } from '@/components/ui/FormeIcon'
 import { lienTerminologie, type TermeFiche } from '@/lib/terminologie-fiche'
 import { medicamentPath, medicamentSlug, resolveSlug } from '@/lib/medicament-url'
+import { slugAout2026 } from '@/lib/slugs-aout-2026'
 import { lettreForNom, lettreLabel, lettrePath } from '@/lib/repertoire'
 import { medicalPageJsonLd, breadcrumbJsonLd, faqJsonLd } from '@/lib/schema'
 import { marqueSlug, MIN_FAMILY_SIZE } from '@/lib/marque'
@@ -272,8 +273,11 @@ export async function MedicamentDetail(
   // le cas des liens antérieurs à un import qui a renuméroté les tables
   // (décembre 2026 : /3557/dapaflux-… affichait BIOMYXE 30). On suit le slug,
   // pas l'identifiant, et on redirige définitivement vers la bonne fiche.
-  if (requestedSlug && (!med || medicamentSlug(med) !== requestedSlug)) {
-    const cible = resolveSlug(await getCachedSlugIndex(), requestedSlug, params.source, id)
+  // Une URL nue (sans slug) date d'avant le 12/11/2026, donc de la
+  // numérotation d'août 2026 : on retrouve le slug qu'elle visait alors.
+  const slugVise = requestedSlug || (await slugAout2026(params.source, id).catch(() => null)) || ''
+  if (slugVise && (!med || medicamentSlug(med) !== slugVise)) {
+    const cible = resolveSlug(await getCachedSlugIndex(), slugVise, params.source, id)
     if (cible && !(cible.source === params.source && cible.id === id)) {
       const prefix = routeLang === 'ar' ? '/ar' : ''
       permanentRedirect(`${prefix}/medicament/${cible.source}/${cible.id}/${cible.slug}`)

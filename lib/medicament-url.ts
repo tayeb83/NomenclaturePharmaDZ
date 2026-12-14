@@ -95,17 +95,24 @@ export function resolveSlug(
  * celles qui redirigent aujourd'hui vers une autre fiche : leur identifiant ne
  * correspond plus à leur slug, mais le slug est retrouvé ailleurs. Ce sont
  * elles qu'il faut faire recrawler pour que Google suive la redirection.
+ * Les URLs nues prennent le slug de leur identifiant d'août 2026 (`slugAncien`).
  * Les URLs déjà justes ou dont le slug n'existe plus sont écartées.
  */
-export function urlsRenumerotees(paths: string[], index: SlugIndexEntry[]): string[] {
+export function urlsRenumerotees(
+  paths: string[],
+  index: SlugIndexEntry[],
+  /** Slug visé par une URL nue (numérotation d'août 2026), s'il est connu. */
+  slugAncien: (source: string, id: number) => string | null = () => null
+): string[] {
   const parId = new Map<string, string>()
   for (const e of index) parId.set(`${e.source}/${e.id}`, e.slug)
-  const re = /^(?:\/ar)?\/medicament\/(enregistrement|retrait|non_renouvele)\/(\d+)\/([^/?#]+)\/?$/
+  const re = /^(?:\/ar)?\/medicament\/(enregistrement|retrait|non_renouvele)\/(\d+)(?:\/([^/?#]+))?\/?$/
   return paths.filter(p => {
     const m = re.exec(p)
     if (!m) return false
-    const [, source, id, slug] = m
-    if (parId.get(`${source}/${id}`) === slug) return false
+    const [, source, id] = m
+    const slug = m[3] || slugAncien(source, Number(id))
+    if (!slug || parId.get(`${source}/${id}`) === slug) return false
     const cible = resolveSlug(index, slug, source, Number(id))
     return cible !== null && !(cible.source === source && cible.id === Number(id))
   })

@@ -4,6 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { assignStableIds, type StableIdRow } from '../../lib/stable-ids.ts'
 import { resolveSlug, urlsRenumerotees, type SlugIndexEntry } from '../../lib/medicament-url.ts'
 
@@ -67,4 +68,19 @@ test('sitemap de migration : seules les URLs qui redirigent vers une autre fiche
     '/medicament/enregistrement/3557',                                            // sans slug
   ]
   assert.deepEqual(urlsRenumerotees(urls, INDEX), urls.slice(0, 2))
+})
+
+test('URL nue : rattrapée par le slug d’août 2026, sinon écartée', () => {
+  const aout = (source: string, id: number) =>
+    source === 'enregistrement' && id === 113 ? 'dapaflux-10mg-comprime-pellicule' : null
+  assert.deepEqual(
+    urlsRenumerotees(['/medicament/enregistrement/113', '/medicament/enregistrement/114'], INDEX, aout),
+    ['/medicament/enregistrement/113'],
+  )
+})
+
+test('table d’août 2026 : identifiant = rang + 1 (Dapaflux était le n° 3557)', () => {
+  const t = JSON.parse(readFileSync(new URL('../../lib/slugs-aout-2026.json', import.meta.url), 'utf8'))
+  assert.equal(t.enregistrement[3557 - 1], 'dapaflux-10mg-comprime-pellicule')
+  assert.equal(t.enregistrement.length, 5425) // total « Aout 2026 » de nomenclature_versions
 })
