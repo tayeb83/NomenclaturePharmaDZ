@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
 import {
   getCachedMedicamentById,
+  getCachedSlugIndex,
   getCachedAlternatifsDCI,
   getCachedAtcHierarchyByDci,
   getCachedMedicamentsByMarque,
@@ -20,7 +21,7 @@ import { getCachedTerminologieFiche } from '@/lib/terminologie-cache'
 import { labAccessible } from '@/lib/lab-access'
 import { FormeIcon, VoieIcon, pastilleDeCodeEdqm } from '@/components/ui/FormeIcon'
 import { lienTerminologie, type TermeFiche } from '@/lib/terminologie-fiche'
-import { medicamentPath, medicamentSlug } from '@/lib/medicament-url'
+import { medicamentPath, medicamentSlug, resolveSlug } from '@/lib/medicament-url'
 import { lettreForNom, lettreLabel, lettrePath } from '@/lib/repertoire'
 import { medicalPageJsonLd, breadcrumbJsonLd, faqJsonLd } from '@/lib/schema'
 import { marqueSlug, MIN_FAMILY_SIZE } from '@/lib/marque'
@@ -264,7 +265,20 @@ export async function MedicamentDetail(
   const id = parseInt(params.id)
   if (isNaN(id)) notFound()
 
+  const requestedSlug = params.slug?.join('/') || ''
   const med = await getCachedMedicamentById(params.source, id)
+
+  // Le slug de l'URL désigne-t-il une autre fiche que l'identifiant ? C'est
+  // le cas des liens antérieurs à un import qui a renuméroté les tables
+  // (décembre 2026 : /3557/dapaflux-… affichait BIOMYXE 30). On suit le slug,
+  // pas l'identifiant, et on redirige définitivement vers la bonne fiche.
+  if (requestedSlug && (!med || medicamentSlug(med) !== requestedSlug)) {
+    const cible = resolveSlug(await getCachedSlugIndex(), requestedSlug, params.source, id)
+    if (cible && !(cible.source === params.source && cible.id === id)) {
+      const prefix = routeLang === 'ar' ? '/ar' : ''
+      permanentRedirect(`${prefix}/medicament/${cible.source}/${cible.id}/${cible.slug}`)
+    }
+  }
   if (!med) notFound()
 
   // Une seule URL par fiche : si le segment descriptif est absent ou périmé
@@ -275,7 +289,6 @@ export async function MedicamentDetail(
   // reste alors en concurrence avec la forme canonique et se retrouve
   // signalée « page en double » ou « page avec redirection ».
   const expectedSlug = medicamentSlug(med)
-  const requestedSlug = params.slug?.join('/') || ''
   if (expectedSlug && requestedSlug !== expectedSlug) {
     permanentRedirect(medicamentPath(params.source, params.id, med, routeLang))
   }

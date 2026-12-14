@@ -15,7 +15,7 @@
  * URLs pour un même contenu.
  */
 
-import { slugify } from './slug'
+import { slugify } from './slug.ts'
 import type { Lang } from './i18n'
 
 /** Longueur maximale du segment descriptif (au-delà, aucun gain de pertinence). */
@@ -55,4 +55,37 @@ export function medicamentPath(
   const base = `${prefix}/medicament/${source}/${id}`
   const slug = med ? medicamentSlug(med) : ''
   return slug ? `${base}/${slug}` : base
+}
+
+/** Entrée de l'index des slugs : une fiche, dans l'une des trois tables. */
+export type SlugIndexEntry = { slug: string; source: string; id: number }
+
+/**
+ * Retrouve la fiche qu'une URL désignait d'après son segment descriptif.
+ *
+ * Jusqu'à décembre 2026, chaque import renumérotait les tables : l'URL
+ * /medicament/enregistrement/3557/dapaflux-… indexée par Google pointait alors
+ * vers un autre médicament. Le slug, lui, n'a pas bougé : c'est donc lui qui
+ * dit quelle fiche le lien visait. Ordre de préférence :
+ *   1. même source (une fiche passée aux retraits reste trouvable ensuite) ;
+ *   2. identifiant le plus proche de celui demandé (une insertion ne décale
+ *      les identifiants que de quelques rangs ; à slug égal entre deux
+ *      conditionnements, c'est le plus probable).
+ * Renvoie null si aucune fiche ne porte ce slug.
+ */
+export function resolveSlug(
+  index: SlugIndexEntry[],
+  slug: string,
+  source: string,
+  id: number
+): SlugIndexEntry | null {
+  if (!slug) return null
+  let best: SlugIndexEntry | null = null
+  let bestScore = Infinity
+  for (const e of index) {
+    if (e.slug !== slug) continue
+    const score = (e.source === source ? 0 : 1e9) + Math.abs(e.id - id)
+    if (score < bestScore) { best = e; bestScore = score }
+  }
+  return best
 }
