@@ -1005,6 +1005,8 @@ export type PageVisitEventInput = {
   os?: string | null
   country?: string | null
   source?: string | null
+  /** Code wilaya 01-58 (sql/46_analytics_wilaya.sql, ignoré si absent). */
+  wilaya?: string | null
 }
 
 export type ApiExecEventInput = {
@@ -1028,9 +1030,10 @@ export async function recordPageVisit(event: PageVisitEventInput) {
   if (!await hasTable('page_visit_events')) return
 
   if (await hasColumn('page_visit_events', 'visitor_hash')) {
+    const withWilaya = await hasColumn('page_visit_events', 'wilaya')
     await query(`
-      INSERT INTO page_visit_events (page_path, page_title, referrer, visitor_hash, device, browser, os, country, source)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      INSERT INTO page_visit_events (page_path, page_title, referrer, visitor_hash, device, browser, os, country, source${withWilaya ? ', wilaya' : ''})
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9${withWilaya ? ', $10' : ''})
     `, [
       event.page_path,
       event.page_title ?? null,
@@ -1041,6 +1044,7 @@ export async function recordPageVisit(event: PageVisitEventInput) {
       event.os ?? null,
       event.country ?? null,
       event.source ?? null,
+      ...(withWilaya ? [event.wilaya ?? null] : []),
     ])
     return
   }

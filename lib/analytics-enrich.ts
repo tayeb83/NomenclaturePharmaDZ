@@ -7,6 +7,7 @@
  * localStorage : le site et l'appli (public/app/app.js) sont couverts sans
  * rien changer côté client.
  */
+import { ALGERIA_WILAYAS } from './wilayas.ts'
 import { createHash } from 'node:crypto'
 
 export type DeviceKind = 'mobile' | 'tablette' | 'ordinateur'
@@ -116,4 +117,18 @@ export function clientIp(forwardedFor: string | null, realIp: string | null): st
 export function normalizeCountry(code: string | null | undefined): string | null {
   const c = (code || '').trim().toUpperCase()
   return /^[A-Z]{2}$/.test(c) && c !== 'XX' ? c : null
+}
+
+/**
+ * Wilaya (code 01 à 58) d'un visiteur d'Algérie, d'après le code de région
+ * ISO 3166-2 que l'hébergeur déduit de l'IP (« 16 » ou « DZ-16 » → « 16 »).
+ * null hors d'Algérie ou pour un code inconnu. L'IP elle-même n'est jamais
+ * conservée : seule cette localisation approximative l'est.
+ */
+export function normalizeWilaya(country: string | null, region: string | null | undefined): string | null {
+  if (country !== 'DZ') return null
+  const m = /^(?:DZ-)?(\d{1,2})$/i.exec((region || '').trim())
+  if (!m) return null
+  const code = m[1].padStart(2, '0')
+  return ALGERIA_WILAYAS.some(w => w.code === code) ? code : null
 }
