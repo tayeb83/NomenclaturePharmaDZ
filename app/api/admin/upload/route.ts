@@ -6,6 +6,7 @@ import { invaliderGuideIndex } from '@/lib/guide'
 import { invaliderOntologie } from '@/lib/ontologie'
 import { synchroniserTerminologies } from '@/lib/terminologies'
 import { getPool } from '@/lib/db'
+import { assignStableIds, type StableIdRow } from '@/lib/stable-ids'
 import {
   parseNomenclatureFile,
   parseReferenceDate,
@@ -160,6 +161,27 @@ function buildIdentityKeySet(enregistrements: ParsedEnregistrement[]): Set<strin
   return keys
 }
 
+/**
+ * Identifiant de chaque ligne du nouveau fichier dans la version précédente
+ * de la table (null : fiche nouvelle, la séquence lui en donnera un neuf).
+ */
+async function previousIdsFor(client: any, table: 'enregistrements' | 'retraits' | 'non_renouveles', rows: StableIdRow[]): Promise<(number | null)[]> {
+  const { rows: previous } = await client.query(
+    `SELECT id, n_enreg, code, dci, nom_marque, dosage, forme, conditionnement, labo FROM ${table}`
+  )
+  return assignStableIds(previous.map((p: any) => ({ ...p, id: Number(p.id) })), rows)
+}
+
+/**
+ * « ($1,$2,…) » pour une ligne ; le premier paramètre est l'identifiant
+ * conservé, ou NULL pour une fiche nouvelle qui prend la valeur suivante de la séquence.
+ */
+function rowPlaceholders(base: number, count: number, table: string): string {
+  const cols = [`COALESCE($${base + 1}::int, nextval(pg_get_serial_sequence('${table}', 'id')))`]
+  for (let c = 2; c <= count; c++) cols.push(`$${base + c}`)
+  return `(${cols.join(',')})`
+}
+
 // Insert par lots pour éviter les timeouts sur de gros fichiers
 async function batchInsert(client: any, sql: string, rows: any[][], batchSize = 500) {
   for (let i = 0; i < rows.length; i += batchSize) {
@@ -252,9 +274,13 @@ export async function POST(req: NextRequest) {
     const currentYear = yearMatch ? parseInt(yearMatch[0]) : new Date().getFullYear()
 
     // ── Enregistrements : tronquer et réinsérer ──────────────
-    await client.query('TRUNCATE TABLE enregistrements RESTART IDENTITY CASCADE')
+    // Identifiants conservés d'une version à l'autre : ils font partie des URLs
+    // des fiches (voir lib/stable-ids.ts). Plus de RESTART IDENTITY.
+    const enregIds = await previousIdsFor(client, 'enregistrements', enregistrements)
+    await client.query('TRUNCATE TABLE enregistrements CASCADE')
 
-    const enregRows = enregistrements.map((r: ParsedEnregistrement) => [
+    const enregRows = enregistrements.map((r: ParsedEnregistrement, idx: number) => [
+      enregIds[idx],
       toSqlNull(r.n_enreg),
       toSqlNull(r.code),
       toSqlNull(r.dci),
@@ -277,16 +303,13 @@ export async function POST(req: NextRequest) {
       !existingKeys.has(identityKey(r)),  // is_new_vs_previous
     ])
 
-    // Insert par lots de 200 lignes (20 colonnes × 200 = 4000 params, < limite pg 65535)
+    // Insert par lots de 200 lignes (21 colonnes × 200 = 4200 params, < limite pg 65535)
     for (let i = 0; i < enregRows.length; i += 200) {
       const batch = enregRows.slice(i, i + 200)
-      const placeholders = batch.map((_, bi) => {
-        const base = bi * 20
-        return `($${base+1},$${base+2},$${base+3},$${base+4},$${base+5},$${base+6},$${base+7},$${base+8},$${base+9},$${base+10},$${base+11},$${base+12},$${base+13},$${base+14},$${base+15},$${base+16},$${base+17},$${base+18},$${base+19},$${base+20})`
-      }).join(',')
+      const placeholders = batch.map((_, bi) => rowPlaceholders(bi * 21, 21, 'enregistrements')).join(',')
       await client.query(
         `INSERT INTO enregistrements
-         (n_enreg, code, dci, nom_marque, forme, dosage, conditionnement, liste,
+         (id, n_enreg, code, dci, nom_marque, forme, dosage, conditionnement, liste,
           prescription, obs, labo, pays, date_init, date_final, type_prod, statut,
           stabilite, annee, source_version, is_new_vs_previous)
          VALUES ${placeholders}`,
@@ -295,15 +318,14 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Retraits : tronquer et réinsérer ─────────────────────
-    await client.query('TRUNCATE TABLE retraits RESTART IDENTITY CASCADE')
+    const retraitIds = await previousIdsFor(client, 'retraits', retraits)
+    await client.query('TRUNCATE TABLE retraits CASCADE')
 
     for (let i = 0; i < retraits.length; i += 200) {
       const batch: ParsedRetrait[] = retraits.slice(i, i + 200)
-      const placeholders = batch.map((_, bi) => {
-        const base = bi * 16
-        return `($${base+1},$${base+2},$${base+3},$${base+4},$${base+5},$${base+6},$${base+7},$${base+8},$${base+9},$${base+10},$${base+11},$${base+12},$${base+13},$${base+14},$${base+15},$${base+16})`
-      }).join(',')
-      const flat = batch.flatMap((r: ParsedRetrait) => [
+      const placeholders = batch.map((_, bi) => rowPlaceholders(bi * 17, 17, 'retraits')).join(',')
+      const flat = batch.flatMap((r: ParsedRetrait, bi: number) => [
+        retraitIds[i + bi],
         toSqlNull(r.n_enreg), toSqlNull(r.code), toSqlNull(r.dci), toSqlNull(r.nom_marque),
         toSqlNull(r.forme), toSqlNull(r.dosage), toSqlNull(r.conditionnement),
         toSqlNull(r.liste), toSqlNull(r.prescription),
@@ -313,7 +335,7 @@ export async function POST(req: NextRequest) {
       ])
       await client.query(
         `INSERT INTO retraits
-         (n_enreg, code, dci, nom_marque, forme, dosage, conditionnement, liste,
+         (id, n_enreg, code, dci, nom_marque, forme, dosage, conditionnement, liste,
           prescription, labo, pays, date_init, type_prod, statut, date_retrait, motif_retrait)
          VALUES ${placeholders}`,
         flat
@@ -321,15 +343,14 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Non renouvelés : tronquer et réinsérer ───────────────
-    await client.query('TRUNCATE TABLE non_renouveles RESTART IDENTITY CASCADE')
+    const nonRenouvIds = await previousIdsFor(client, 'non_renouveles', nonRenouveles)
+    await client.query('TRUNCATE TABLE non_renouveles CASCADE')
 
     for (let i = 0; i < nonRenouveles.length; i += 200) {
       const batch: ParsedNonRenouvele[] = nonRenouveles.slice(i, i + 200)
-      const placeholders = batch.map((_, bi) => {
-        const base = bi * 15
-        return `($${base+1},$${base+2},$${base+3},$${base+4},$${base+5},$${base+6},$${base+7},$${base+8},$${base+9},$${base+10},$${base+11},$${base+12},$${base+13},$${base+14},$${base+15})`
-      }).join(',')
-      const flat = batch.flatMap((r: ParsedNonRenouvele) => [
+      const placeholders = batch.map((_, bi) => rowPlaceholders(bi * 16, 16, 'non_renouveles')).join(',')
+      const flat = batch.flatMap((r: ParsedNonRenouvele, bi: number) => [
+        nonRenouvIds[i + bi],
         toSqlNull(r.n_enreg), toSqlNull(r.code), toSqlNull(r.dci), toSqlNull(r.nom_marque),
         toSqlNull(r.forme), toSqlNull(r.dosage), toSqlNull(r.conditionnement),
         toSqlNull(r.liste), toSqlNull(r.prescription),
@@ -339,7 +360,7 @@ export async function POST(req: NextRequest) {
       ])
       await client.query(
         `INSERT INTO non_renouveles
-         (n_enreg, code, dci, nom_marque, forme, dosage, conditionnement, liste,
+         (id, n_enreg, code, dci, nom_marque, forme, dosage, conditionnement, liste,
           prescription, labo, pays, date_init, date_final, type_prod, statut)
          VALUES ${placeholders}`,
         flat

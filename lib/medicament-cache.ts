@@ -18,6 +18,8 @@
 import { unstable_cache } from 'next/cache'
 import { getMedicamentById, getAlternatifsDCI, getAtcHierarchyByDci, getMedicamentsByDci, getMedicamentsByMarque, getStats, getMedicamentInsightsData, type MedicamentInsightsData } from './queries'
 import type { MedicamentDetail, AtcCode, Enregistrement, Stats } from './db-types'
+import { query } from './db'
+import { medicamentSlug, type SlugIndexEntry } from './medicament-url'
 
 /** Tag d'invalidation : `revalidateTag(NOMENCLATURE_TAG)` après un import. */
 export const NOMENCLATURE_TAG = 'nomenclature'
@@ -96,4 +98,36 @@ export function getCachedMedicamentInsights(med: {
     ['medicament-insights', String(med.id)],
     { revalidate: REVALIDATE_SECONDS, tags: [NOMENCLATURE_TAG] }
   )()
+}
+
+/**
+ * Index slug → fiche des trois tables, pour rattraper les URLs dont
+ * l'identifiant a changé (voir `resolveSlug`). ~11 000 lignes : stocké en
+ * tuples compacts pour rester loin de la limite de 2 Mo du cache de données.
+ */
+export async function getCachedSlugIndex(): Promise<SlugIndexEntry[]> {
+  const tuples = await unstable_cache(
+    async () => {
+      const tables: [string, string][] = [
+        ['enregistrement', 'enregistrements'],
+        ['retrait', 'retraits'],
+        ['non_renouvele', 'non_renouveles'],
+      ]
+      const out: [string, number, number][] = []
+      for (let t = 0; t < tables.length; t++) {
+        const rows = await query<{ id: number; nom_marque: string; dosage: string | null; forme: string | null }>(
+          `SELECT id, nom_marque, dosage, forme FROM ${tables[t][1]}`
+        ).catch(() => [])
+        for (const r of rows) {
+          const slug = medicamentSlug(r)
+          if (slug) out.push([slug, t, Number(r.id)])
+        }
+      }
+      return out
+    },
+    ['medicament-slug-index-v1'],
+    { revalidate: REVALIDATE_SECONDS, tags: [NOMENCLATURE_TAG] }
+  )()
+  const sources = ['enregistrement', 'retrait', 'non_renouvele']
+  return tuples.map(([slug, t, id]) => ({ slug, source: sources[t], id }))
 }
