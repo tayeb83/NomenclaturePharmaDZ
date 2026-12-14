@@ -15,6 +15,8 @@ export async function GET() {
   const entries = segments
     .map(({ id }) => `  <sitemap><loc>${APP_URL}/sitemap/${id}.xml</loc></sitemap>`)
     .join('\n')
+    // Sitemap temporaire des URLs renumérotées par l'import du 9/12/2026 (à retirer vers février 2027).
+    + `\n  <sitemap><loc>${APP_URL}/sitemap-migration.xml</loc><lastmod>2026-12-14</lastmod></sitemap>`
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</sitemapindex>\n`
   return new Response(xml, { headers: { 'Content-Type': 'application/xml; charset=utf-8' } })
 }

@@ -89,3 +89,24 @@ export function resolveSlug(
   }
   return best
 }
+
+/**
+ * Parmi d'anciennes URLs de fiches (chemins avec slug, éventuellement /ar),
+ * celles qui redirigent aujourd'hui vers une autre fiche : leur identifiant ne
+ * correspond plus à leur slug, mais le slug est retrouvé ailleurs. Ce sont
+ * elles qu'il faut faire recrawler pour que Google suive la redirection.
+ * Les URLs déjà justes ou dont le slug n'existe plus sont écartées.
+ */
+export function urlsRenumerotees(paths: string[], index: SlugIndexEntry[]): string[] {
+  const parId = new Map<string, string>()
+  for (const e of index) parId.set(`${e.source}/${e.id}`, e.slug)
+  const re = /^(?:\/ar)?\/medicament\/(enregistrement|retrait|non_renouvele)\/(\d+)\/([^/?#]+)\/?$/
+  return paths.filter(p => {
+    const m = re.exec(p)
+    if (!m) return false
+    const [, source, id, slug] = m
+    if (parId.get(`${source}/${id}`) === slug) return false
+    const cible = resolveSlug(index, slug, source, Number(id))
+    return cible !== null && !(cible.source === source && cible.id === Number(id))
+  })
+}
