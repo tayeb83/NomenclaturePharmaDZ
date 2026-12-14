@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { algiersDay, clientIp, normalizeCountry, normalizeSource, parseUserAgent, visitorHash } from '../../lib/analytics-enrich.ts'
+import { algiersDay, clientIp, normalizeCountry, normalizeSource, normalizeWilaya, parseUserAgent, visitorHash } from '../../lib/analytics-enrich.ts'
 
 const ANDROID_CHROME = 'Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
 const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
@@ -64,4 +64,16 @@ test('IP client et pays', () => {
   assert.equal(normalizeCountry('dz'), 'DZ')
   assert.equal(normalizeCountry('XX'), null)
   assert.equal(normalizeCountry(undefined), null)
+})
+
+test('wilaya : code 01-58 pour l’Algérie seulement, rien d’autre', () => {
+  assert.equal(normalizeWilaya('DZ', '16'), '16')
+  assert.equal(normalizeWilaya('DZ', 'DZ-31'), '31')
+  assert.equal(normalizeWilaya('DZ', '9'), '09')
+  assert.equal(normalizeWilaya('DZ', '58'), '58')
+  assert.equal(normalizeWilaya('DZ', '99'), null)
+  assert.equal(normalizeWilaya('DZ', ''), null)
+  assert.equal(normalizeWilaya('DZ', null), null)
+  assert.equal(normalizeWilaya('FR', '75'), null)
+  assert.equal(normalizeWilaya(null, '16'), null)
 })

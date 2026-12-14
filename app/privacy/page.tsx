@@ -51,6 +51,16 @@ const sections: { id?: string; title: string; content: React.ReactNode }[] = [
           <li>journaux techniques nécessaires au fonctionnement, à la sécurité et à l’amélioration du service.</li>
         </ul>
         <p>Ces données ne sont pas utilisées pour établir un profil médical de l’utilisateur.</p>
+
+        <h3>Mesure d’audience</h3>
+        <p>
+          Pour compter les visites sans cookie, le site calcule une empreinte anonyme valable une seule journée ;
+          l’adresse IP sert à ce calcul mais n’est jamais enregistrée. Seuls sont conservés, avec la page consultée,
+          le type d’appareil, le navigateur, le pays et, pour les visiteurs d’Algérie, la wilaya approximative,
+          déduits de la connexion par notre hébergeur. Ni la ville ni la position précise ne sont enregistrées. Ces
+          informations ne servent qu’à des statistiques globales de fréquentation et ne sont ni vendues ni utilisées
+          pour la publicité.
+        </p>
       </>
     ),
   },

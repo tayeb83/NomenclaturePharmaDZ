@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AnalyticsDashboard, Breakdown, DailyRow } from '@/lib/admin-analytics'
+import { ALGERIA_WILAYAS } from '@/lib/wilayas'
 
 // ─── Formatage ────────────────────────────────────────────────
 
@@ -77,6 +78,14 @@ function appActionLabel(path: string): string {
 }
 
 // ─── Page ─────────────────────────────────────────────────────
+
+
+/** « 16 · Alger » ; la wilaya est un code 01-58 stocké sans IP ni ville. */
+const WILAYA_NOMS = new Map(ALGERIA_WILAYAS.map(w => [w.code, w.name_fr]))
+function wilayaLabel(code: string): string {
+  if (code === 'Inconnu') return 'Non déterminée'
+  return `${code} · ${WILAYA_NOMS.get(code) ?? 'Wilaya inconnue'}`
+}
 
 export default function AnalyticsClient({ initialDays }: { initialDays: number }) {
   const [days, setDays] = useState(initialDays)
@@ -244,6 +253,14 @@ export default function AnalyticsClient({ initialDays }: { initialDays: number }
             <BarList title="Rubriques" rows={data.sections} unit="pages vues" />
             <BarList title="Appareils" rows={data.devices.map(r => ({ ...r, label: DEVICE_LABELS[r.label] || r.label }))} unit="visiteurs" share />
             <BarList title="Pays" rows={data.countries.map(r => ({ ...r, label: r.label === 'Inconnu' ? '🌐 Inconnu' : `${flag(r.label)} ${regionName(r.label)}` }))} unit="visiteurs" share />
+            <BarList
+              title="Wilayas (visiteurs d’Algérie)"
+              rows={(data.wilayas ?? []).map(r => ({ ...r, label: wilayaLabel(r.label) }))}
+              limit={20}
+              unit="visiteurs"
+              share
+              empty="Nécessite la migration 46 (sql/46_analytics_wilaya.sql), puis quelques visites. Localisation approximative déduite par l’hébergeur : le trafic mobile apparaît souvent à Alger."
+            />
             <BarList title="Langue du site" rows={data.languages} unit="pages vues" share />
             <BarList title="Navigateurs" rows={data.browsers} unit="visiteurs" share />
             <BarList title="Systèmes" rows={data.os} unit="visiteurs" share />

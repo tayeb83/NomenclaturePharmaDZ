@@ -86,6 +86,8 @@ export type AnalyticsDashboard = {
   browsers: Breakdown[]
   os: Breakdown[]
   countries: Breakdown[]
+  /** Visiteurs d'Algérie par wilaya (code 01-58 ; « Inconnu » : non déterminée). Vide sans la migration 46. */
+  wilayas: Breakdown[]
   realtime: {
     activeVisitors: number | null
     pageviews30m: number
@@ -108,16 +110,18 @@ export type AnalyticsDashboard = {
 
 const EMPTY_TOTALS: Totals = { pageviews: 0, visitors: 0, sessions: 0, bounceRate: null, avgDuration: null, pagesPerSession: null }
 
-async function tableColumns(): Promise<{ visits: boolean; enriched: boolean; clicks: boolean; apis: boolean }> {
-  const rows = await query<{ visits: boolean; enriched: boolean; clicks: boolean; apis: boolean }>(`
+async function tableColumns(): Promise<{ visits: boolean; enriched: boolean; clicks: boolean; apis: boolean; wilaya: boolean }> {
+  const rows = await query<{ visits: boolean; enriched: boolean; clicks: boolean; apis: boolean; wilaya: boolean }>(`
     SELECT
       to_regclass('public.page_visit_events') IS NOT NULL AS visits,
       EXISTS (SELECT 1 FROM information_schema.columns
                WHERE table_schema = 'public' AND table_name = 'page_visit_events' AND column_name = 'visitor_hash') AS enriched,
       to_regclass('public.search_click_events') IS NOT NULL AS clicks,
-      to_regclass('public.api_exec_events') IS NOT NULL AS apis
+      to_regclass('public.api_exec_events') IS NOT NULL AS apis,
+      EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'page_visit_events' AND column_name = 'wilaya') AS wilaya
   `)
-  return rows[0] ?? { visits: false, enriched: false, clicks: false, apis: false }
+  return rows[0] ?? { visits: false, enriched: false, clicks: false, apis: false, wilaya: false }
 }
 
 /**
@@ -165,7 +169,7 @@ function toTotals(r: Record<string, unknown> | undefined): Totals {
 export async function getAnalyticsDashboard(daysParam: number): Promise<AnalyticsDashboard> {
   const days = Math.min(Math.max(Math.round(Number(daysParam) || 30), 1), 365)
   const p = [days]
-  const has = await safe(tableColumns, { visits: false, enriched: false, clicks: false, apis: false })
+  const has = await safe(tableColumns, { visits: false, enriched: false, clicks: false, apis: false, wilaya: false })
   const E = has.enriched
 
   const visits = <T>(fn: () => Promise<T>, fallback: T) => (has.visits ? safe(fn, fallback) : Promise.resolve(fallback))
@@ -187,7 +191,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
 
   const [
     pvTotals, sessTotals, daily, heatmap, topPages, entryPages, sections, languages,
-    sources, devices, browsers, os, countries, realtime, recent, searchTotals,
+    sources, devices, browsers, os, countries, wilayas, realtime, recent, searchTotals,
     topQueries, topResults, appDaily, appActions, appOrigins, appFiches, topApis,
   ] = await Promise.all([
     // Pages vues + visiteurs (somme des visiteurs uniques de chaque jour)
@@ -290,6 +294,12 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
     breakdown('os'),
     breakdown('country', 'visitors', 12),
 
+    has.wilaya ? enriched(() => query<Breakdown>(`
+      SELECT COALESCE(wilaya, 'Inconnu') AS label, COUNT(DISTINCT visitor_hash)::int AS value
+      FROM page_visit_events
+      WHERE created_at >= ${CUR_START} AND visitor_hash IS NOT NULL AND country = 'DZ' AND ${SITE}
+      GROUP BY 1 ORDER BY value DESC, label LIMIT 60`, p), [] as Breakdown[]) : Promise.resolve([] as Breakdown[]),
+
     visits(() => query<{ active: number | null; pv30: number }>(`
       SELECT ${E ? `COUNT(DISTINCT visitor_hash) FILTER (WHERE created_at >= NOW() - interval '5 minutes')::int` : 'NULL'} AS active,
              COUNT(*)::int AS pv30
@@ -388,6 +398,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
     browsers,
     os,
     countries,
+    wilayas,
     realtime: {
       activeVisitors: realtime[0]?.active ?? (E ? 0 : null),
       pageviews30m: realtime[0]?.pv30 ?? 0,
