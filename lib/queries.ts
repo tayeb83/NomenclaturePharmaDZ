@@ -2081,12 +2081,42 @@ export async function getMedicamentsDciSubstitution(dci: string): Promise<{
 }> {
   const all = await query<Enregistrement>(`
     SELECT * FROM enregistrements
-    WHERE LOWER(dci) = LOWER($1)
+    WHERE LOWER(BTRIM(dci)) = LOWER(BTRIM($1))
     ORDER BY type_prod ASC, nom_marque ASC
   `, [dci])
   const reference = all.filter(m => !['GE', 'Gé'].includes(m.type_prod ?? ''))
   const generiques = all.filter(m => ['GE', 'Gé'].includes(m.type_prod ?? ''))
   return { reference, generiques }
+}
+
+/**
+ * DCI de la nomenclature qui correspondent à un nom « court » saisi dans l'URL
+ * de substitution. La nomenclature écrit la DCI avec son sel (« DICLOFENAC
+ * SODIQUE », « ATORVASTATINE CALCIQUE TRIHYDRATE EXPRIME EN ATORVASTATINE ») :
+ * /substitution/diclofenac ne trouve donc rien en égalité stricte.
+ * On retient les DCI qui commencent par le terme (mot entier) ou dont la forme
+ * « exprimé en » le cite. Accents et casse ignorés.
+ */
+export async function getDciCandidatsSubstitution(terme: string): Promise<{ dci: string; n: number }[]> {
+  const t = terme.replace(/\s+/g, ' ').trim()
+  if (t.length < 3) return []
+  const like = t.replace(/[\\%_]/g, m => `\\${m}`)
+  return query<{ dci: string; n: number }>(`
+    WITH d AS (
+      SELECT BTRIM(dci) AS dci, UPPER(UNACCENT(BTRIM(dci))) AS k
+      FROM enregistrements
+      WHERE dci IS NOT NULL
+    ), t AS (SELECT UPPER(UNACCENT($1)) AS v)
+    SELECT d.dci, COUNT(*)::INT AS n
+    FROM d, t
+    WHERE d.k = t.v
+       OR d.k LIKE t.v || ' %'
+       OR d.k LIKE '% EXPRIM% EN ' || t.v
+       OR d.k LIKE '% EXPRIM% EN ' || t.v || ' %'
+    GROUP BY d.dci
+    ORDER BY n DESC, d.dci
+    LIMIT 30
+  `, [like])
 }
 
 // ─── DIFF ENTRE VERSIONS ──────────────────────────────────────
