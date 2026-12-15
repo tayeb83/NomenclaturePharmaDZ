@@ -127,15 +127,114 @@ SELS = set((
     'SESQUIHYDRATE HEMIHYDRATE PENTAHYDRATE HEPTAHYDRATE HYDRATE ANHYDRE ANHYDROUS MALEATE FUMARATE TARTRATE '
     'BITARTRATE SUCCINATE MESILATE MESYLATE BESILATE BESYLATE TOSILATE CITRATE ACETATE DIACETATE BENZOATE '
     'LACTATE GLUCONATE OXALATE VALERATE PROPIONATE DIPROPIONATE NITRATE BROMURE CHLORURE IODURE TROMETAMOL '
-    'DIETHYLAMINE ARGININE LYSINE MEGLUMINE ERBUMINE OLAMINE'
+    'DIETHYLAMINE ARGININE LYSINE MEGLUMINE ERBUMINE OLAMINE MONOSODIQUE TRISODIQUE MONOPOTASSIQUE '
+    'TRISESQUIHYDRATE HEMIPENTAHYDRATE TETRAHYDRATE HEXAHYDRATE SEL'
 ).split())
+
+
+def que_des_sels(s: str) -> bool:
+    """« CHLORHYDRATE », « SODIQUE MONOHYDRATEE », « SEL DE SODIUM » : rien d'autre qu'un sel ou un hydrate."""
+    t = _jetons(s)
+    return bool(t) and all(x in SELS or x.endswith('HYDRATE') for x in t)
 
 
 def dessale(s: str) -> str:
     return ' '.join(t for t in _jetons(s) if t not in SELS)
 
 
-EXPRIME = re.compile(r'^(.*?)\s+EXPRIME\w*\s+(?:EN|SOUS FORME DE)\s+(.+)$')
+# « EXPRIME EN », et ses fautes fréquentes dans la nomenclature : EXPIRIME, EXPERIME, EXRIME
+EXPRIME = re.compile(r'^(.*?)\s+EX[A-Z]{0,3}RIM[A-Z]*\s+(?:EN|SOUS FORME DE)\s+(.+)$')
+# « X SOUS FORME DE Y », « X (SOUS FORME D'Y) », « X S/F Y »
+SOUS_FORME = re.compile(r"^(.*?)\s*\bSOUS FORME\b\s*(?:(?:DE|D)\b\s*'?\s*)?(.*)$")
+ALIAS = re.compile(r"^(?:OU|SOIT|VIT\b\.?|VITAMINE)\s*")
+
+# « ACIDE CLAVULANIQUE POTASSIQUE » → « CLAVULANATE DE POTASSIUM » (écriture de SMS)
+METAUX = {'POTASSIQUE': 'POTASSIUM', 'POTASSIUM': 'POTASSIUM', 'MONOPOTASSIQUE': 'POTASSIUM',
+          'SODIQUE': 'SODIUM', 'SODIUM': 'SODIUM', 'MONOSODIQUE': 'SODIUM', 'DISODIQUE': 'DISODIUM',
+          'CALCIQUE': 'CALCIUM', 'CALCIUM': 'CALCIUM', 'MAGNESIQUE': 'MAGNESIUM', 'MAGNESIUM': 'MAGNESIUM'}
+
+
+def sel_d_acide(texte: str) -> str | None:
+    t = _jetons(texte)
+    acide = next((x for x in t if x.endswith('IQUE') and x not in METAUX), None)
+    metal = next((METAUX[x] for x in t if x in METAUX), None)
+    if 'ACIDE' in t and acide and metal:
+        reste = [x for x in t if x not in ('ACIDE', acide, 'SEL') and x not in METAUX]
+        return ' '.join([acide[:-4] + 'ATE', 'DE', metal, *reste])
+    return None
+
+
+def _propre(s: str) -> str:
+    s = unicodedata.normalize('NFD', s).encode('ascii', 'ignore').decode().upper()
+    s = s.replace('\u2019', "'")
+    s = re.sub(r'\bS\s*/\s*F\b\.?', ' SOUS FORME DE ', s)
+    s = re.sub(r'\bDCI\b|\bD\.C\.I\.?', ' ', s)
+    return re.sub(r'\s+', ' ', s).strip()
+
+
+def lectures(substance: str) -> tuple[list[tuple[str, bool]], list[str]]:
+    """
+    Façons de lire une substance de la nomenclature, de la plus précise à la plus large.
+    Rend (candidats, fractions). Candidats : les écritures à chercher telles quelles dans SMS (le sel ou la
+    forme réellement contenus), chacune marquée « partielle » si elle laisse de côté une information
+    (le sel, la forme, l'ester) : trouvée seule, elle ne vaut que comme fraction active. Fractions : celles
+    de la fraction active (« EXPRIME EN … », la base
+    d'une forme « SOUS FORME DE … », un nom entre parenthèses).
+    """
+    s = _propre(substance)
+    m = EXPRIME.match(s)
+    x, y = (m.group(1), m.group(2)) if m else (s, None)
+    fractions = [y] if y else []
+    interieurs = re.findall(r'\(([^()]*)\)', x)
+    a = re.sub(r'\([^()]*\)', ' ', x).replace('(', ' ').replace(')', ' ')
+    forme, alias = None, []
+    for i in (i.strip() for i in interieurs):
+        if not i:
+            continue
+        if (sf := SOUS_FORME.match(i)) and not sf.group(1).strip():
+            forme = sf.group(2)
+        elif que_des_sels(i):
+            forme = i
+        elif ALIAS.match(i):
+            alias.append(ALIAS.sub('', i))
+        else:
+            fractions.append(i)
+    if forme is None and (sf := SOUS_FORME.match(a)) and sf.group(1).strip():
+        a, forme = sf.group(1), sf.group(2)
+    a = re.sub(r'\s+', ' ', a).strip()
+    a = re.sub(r'\s+', ' ', a).strip()
+    # Un nom entre parenthèses qui n'est ni un alias ni contenu dans le nom (« TESTOSTERONE (HEPTYLATE) ») :
+    # on l'essaie accolé au nom ; si seul le nom est trouvé, l'information perdue fait de lui une fraction active.
+    ajouts = [i for i in fractions[1 if y else 0:] if not set(_jetons(i)) <= set(_jetons(a))]
+    candidats: list[tuple[str, bool]] = []
+    if forme:
+        forme = forme.strip()
+        if que_des_sels(forme):
+            candidats.append((f'{a} {forme}', False))
+        else:
+            if not set(_jetons(a)) <= set(_jetons(forme)):
+                candidats.append((f'{a} {forme}', False))     # HALOPERIDOL + DECANOATE
+            candidats.append((forme, False))                   # PROPACETAMOL CHLORHYDRATE, CEFAZOLINE SODIQUE
+        fractions.insert(0, a)
+    candidats += [(f'{a} {i}', False) for i in ajouts]
+    candidats.append((a, bool(forme or ajouts)))
+    candidats += [(x, False) for x in alias]
+    # chaque écriture « ACIDE …IQUE + métal » suivie de son écriture en sel (CLAVULANATE DE POTASSIUM)
+    avec_sels: list[tuple[str, bool]] = []
+    for t, p in candidats:
+        avec_sels.append((t, p))
+        if v := sel_d_acide(t):
+            avec_sels.append((v, p))
+    candidats = avec_sels
+    vus: set[str] = set()
+    uniques = []
+    for t, p in candidats:
+        if t and cle_exacte(t) not in vus:
+            vus.add(cle_exacte(t))
+            uniques.append((t, p))
+    vus_f: set[str] = set()
+    fr = [f for f in fractions if f and not (cle_exacte(f) in vus_f or vus_f.add(cle_exacte(f)))]
+    return uniques, fr
 
 # ─── Référentiel SMS ──────────────────────────────────────────────────────────
 
@@ -174,38 +273,48 @@ class Sms:
         for s in self.subs.values():
             s['nom'] = s['nom'] or s['nom_fr'] or s['sms_id']
 
-    def _choisir(self, ids: set[str]) -> str:
-        return min(ids, key=lambda i: (
-            self.subs[i]['inchikey'] is None,
-            RANG_TYPE.get(self.subs[i]['type_substance'] or '', 2),
-            i,
-        ))
+    def _choisir(self, ids: set[str], texte: str) -> str:
+        """
+        Une clé peut mener à plusieurs substances, parfois à cause d'un synonyme erroné dans SMS
+        (« fumarate de kétotifène » rangé sous Quetiapine fumarate). On préfère la substance dont le
+        nom préféré est celui cherché, puis celle dont le nom préféré contient la molécule cherchée.
+        """
+        voulu = set(cle_approchee(dessale(texte) or texte).split())
+        def rang(i: str):
+            nom = self.subs[i]['nom']
+            return (
+                cle_approchee(nom) != cle_approchee(texte),
+                not voulu <= set(cle_approchee(nom).split()),
+                self.subs[i]['inchikey'] is None,
+                RANG_TYPE.get(self.subs[i]['type_substance'] or '', 2),
+                i,
+            )
+        return min(ids, key=rang)
 
     def chercher(self, texte: str) -> tuple[str, str] | None:
         for niveau, cle in (('exact', cle_exacte), ('approche', cle_approchee)):
             k = cle(texte)
             if k and (ids := self.index[niveau].get(k)):
-                return self._choisir(ids), niveau
+                return self._choisir(ids, texte), niveau
         return None
 
     def rapprocher(self, substance: str) -> dict | None:
-        f = fold(substance)
-        m = EXPRIME.match(f)
-        sel, base = (m.group(1), m.group(2)) if m else (f, None)
-        trouve = self.chercher(sel)
-        base_id = None
-        if base:
-            b = self.chercher(base)
-            base_id = b[0] if b else None
-        if trouve:
-            sid, relation = trouve
-            fraction = self.subs[sid]['parent_sms_id'] or (base_id if base_id != sid else None)
-            if fraction and fraction not in self.subs:
-                fraction = None
-            return {'sms_id': sid, 'relation': relation, 'fraction_sms_id': fraction}
-        # le sel manque : la fraction active
-        sans_sel = dessale(sel)
-        for texte in (t for t in (base, sans_sel) if t and len(t.replace(' ', '')) >= 5):
+        candidats, fractions = lectures(substance)
+        fraction_id = next((r[0] for t in fractions if (r := self.chercher(t))), None)
+        for texte, partiel in candidats:
+            if trouve := self.chercher(texte):
+                sid, relation = trouve
+                if partiel:
+                    return {'sms_id': sid, 'relation': 'fraction-active',
+                            'fraction_sms_id': p if (p := self.subs[sid]['parent_sms_id']) in self.subs else None}
+                fraction = self.subs[sid]['parent_sms_id'] or (fraction_id if fraction_id != sid else None)
+                if fraction and fraction not in self.subs:
+                    fraction = None
+                return {'sms_id': sid, 'relation': relation, 'fraction_sms_id': fraction}
+        # ni le sel ni la forme dans SMS : la fraction active. Sans retirer de « sel » dans une
+        # association écrite avec « / » : on y perdrait une substance (VITAMINE C/GLUCONATE DE CALCIUM).
+        sans_sel = [] if '/' in substance else [dessale(c) for c, _ in candidats]
+        for texte in (t for t in (*fractions, *sans_sel) if t and len(t.replace(' ', '')) >= 5):
             if r := self.chercher(texte):
                 sid = r[0]
                 parent = self.subs[sid]['parent_sms_id']
@@ -280,6 +389,22 @@ def ecrire(conn, sms: Sms, liens: dict[str, dict]) -> None:
 
 # ─── Programme ────────────────────────────────────────────────────────────────
 
+# Lectures attendues : (substance, premier candidat cherché, partiel, fractions)
+LECTURES = [
+    ('PARACETAMOL', 'PARACETAMOL', False, []),
+    ('SILDENAFIL SOUS FORME DE CITRATE', 'SILDENAFIL CITRATE', False, ['SILDENAFIL']),
+    ('LOPERAMIDE (SOUS FORME DE CHLORHYDRATE)', 'LOPERAMIDE CHLORHYDRATE', False, ['LOPERAMIDE']),
+    ('RUPATADINE S/F FUMARATE', 'RUPATADINE FUMARATE', False, ['RUPATADINE']),
+    ('ROSUVASTATINE SOUS FORME DE ROSUVASTATINE CALCIQUE', 'ROSUVASTATINE CALCIQUE', False, ['ROSUVASTATINE']),
+    ('PARACETAMOL (SOUS FORME DE PROPACETAMOL CHLORHYDRATE)', 'PARACETAMOL PROPACETAMOL CHLORHYDRATE', False, ['PARACETAMOL']),
+    ('ACIDE CLAVULANIQUE (SOUS FORME POTASSIQUE)', 'ACIDE CLAVULANIQUE POTASSIQUE', False, ['ACIDE CLAVULANIQUE']),
+    ('SALBUTAMOL SULFATE EXPIRIME EN SALBUTAMOL', 'SALBUTAMOL SULFATE', False, ['SALBUTAMOL']),
+    ('PERINDOPRIL ARGININE (PERINDOPRIL)', 'PERINDOPRIL ARGININE', False, ['PERINDOPRIL']),
+    ('THIAMINE (CHLORHYDRATE) (OU VITAMINE B1)', 'THIAMINE CHLORHYDRATE', False, ['THIAMINE']),
+    ('TESTOSTERONE (HEPTYLATE)', 'TESTOSTERONE HEPTYLATE', False, ['HEPTYLATE']),
+]
+
+
 def self_test() -> int:
     cas = json.loads((ROOT / 'tests/sms/decoupage.json').read_text(encoding='utf-8'))
     erreurs = [(c['dci'], c['substances'], substances_de_dci(c['dci']))
@@ -287,7 +412,18 @@ def self_test() -> int:
     for dci, attendu, obtenu in erreurs:
         print(f'❌  {dci!r} : attendu {attendu}, obtenu {obtenu}')
     print(f'{len(cas) - len(erreurs)}/{len(cas)} découpages identiques au TypeScript')
-    return 1 if erreurs else 0
+    mauvaises = 0
+    for substance, premier, partiel, fractions in LECTURES:
+        c, f = lectures(substance)
+        if (c[0][0], c[0][1], f) != (premier, partiel, fractions):
+            mauvaises += 1
+            print(f'❌  {substance!r} : {c[:3]} / {f}')
+    # TESTOSTERONE seul ne vaut que comme fraction active : l'ester est perdu
+    if lectures('TESTOSTERONE (HEPTYLATE)')[0][-1] != ('TESTOSTERONE', True):
+        mauvaises += 1
+        print('❌  TESTOSTERONE (HEPTYLATE) : le nom seul doit être marqué partiel')
+    print(f'{len(LECTURES) + 1 - mauvaises}/{len(LECTURES) + 1} lectures conformes')
+    return 1 if erreurs or mauvaises else 0
 
 
 def main() -> int:
