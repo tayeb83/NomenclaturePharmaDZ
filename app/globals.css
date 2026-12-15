@@ -1598,3 +1598,36 @@ a.home-bar-row:hover .home-bar-name { color: var(--blue); text-decoration: under
   .home-bar-row { grid-template-columns: 104px 1fr 50px; font-size: 13px; }
   .home-row small { display: none; }
 }
+
+/* ─── Fiche médicament : substances EMA (SMS) ─────────────── */
+.sms-liste { display: grid; }
+.sms-carte { display: flex; gap: 16px; align-items: flex-start; padding: 14px 12px; border-top: 1px solid #ddd; }
+.sms-carte:first-child { border-top: 0; }
+.sms-structure { flex: 0 0 150px; margin: 0; width: 150px; height: 150px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; display: grid; place-items: center; overflow: hidden; }
+.sms-structure:not(.ok) { background: linear-gradient(90deg, #f8fafc, #eef2f7, #f8fafc); background-size: 200% 100%; animation: sms-attente 1.2s linear infinite; }
+.sms-structure img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+@keyframes sms-attente { to { background-position: -200% 0; } }
+.sms-infos { flex: 1; min-width: 0; }
+.sms-titre { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.sms-nom { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--navy); }
+.sms-nom-fr { font-size: 12px; color: #64748b; margin-top: 1px; letter-spacing: .02em; }
+.sms-relation { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; cursor: help; }
+.sms-grille { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 10px 0 0; font-size: 13.5px; }
+.sms-grille dt { font-weight: 700; color: #555; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; padding-top: 2px; }
+.sms-grille dd { margin: 0; color: #222; min-width: 0; }
+.sms-formule { font-family: var(--font-mono); font-size: 14px; color: #0f172a; }
+.sms-formule sub { font-size: .72em; vertical-align: -0.25em; line-height: 0; }
+.sms-inchikey { font-family: var(--font-mono); font-size: 12.5px; color: #0b5394; text-decoration: none; word-break: break-all; }
+.sms-inchikey:hover { text-decoration: underline; }
+.sms-fraction strong { color: var(--navy); }
+.sms-codes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fiche-code.sms { background: #ede9fe; color: #5b21b6; margin-inline-start: 0; }
+.sms-source { margin: 0; padding: 7px 12px; border-top: 1px solid #ddd; font-size: 11.5px; color: #64748b; }
+@media (max-width: 560px) {
+  .sms-carte { flex-direction: column; align-items: center; }
+  .sms-infos { width: 100%; }
+  .sms-structure { width: 180px; height: 180px; flex-basis: auto; }
+}
+@media print {
+  .sms-structure:not(.ok) { display: none; }
+}

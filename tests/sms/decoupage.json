@@ -1,0 +1,12 @@
+[
+  { "dci": "PARACETAMOL", "substances": ["PARACETAMOL"] },
+  { "dci": "DICLOFENAC SODIQUE", "substances": ["DICLOFENAC SODIQUE"] },
+  { "dci": "ATORVASTATINE CALCIQUE TRIHYDRATE EXPRIME EN ATORVASTATINE", "substances": ["ATORVASTATINE CALCIQUE TRIHYDRATE EXPRIME EN ATORVASTATINE"] },
+  { "dci": "AMOXICILLINE + ACIDE CLAVULANIQUE", "substances": ["AMOXICILLINE", "ACIDE CLAVULANIQUE"] },
+  { "dci": "amoxicilline/acide clavulanique", "substances": ["AMOXICILLINE", "ACIDE CLAVULANIQUE"] },
+  { "dci": "PERINDOPRIL ET AMLODIPINE", "substances": ["PERINDOPRIL", "AMLODIPINE"] },
+  { "dci": "LOSARTAN POTASSIQUE, HYDROCHLOROTHIAZIDE", "substances": ["LOSARTAN POTASSIQUE", "HYDROCHLOROTHIAZIDE"] },
+  { "dci": "  VITAMINE  B1*  +B6 ", "substances": ["VITAMINE B1", "B6"] },
+  { "dci": "IBUPROFENE 200MG/5ML", "substances": ["IBUPROFENE 200MG/5ML"] },
+  { "dci": "", "substances": [] }
+]

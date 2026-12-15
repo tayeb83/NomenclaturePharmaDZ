@@ -43,6 +43,8 @@ import { allergiesDeDci } from '@/lib/allergies-core'
 import { AllergiesSection, libelleBandeau, nombreAllergies } from '@/components/drug/AllergiesSection'
 import { FicheSecurite, type SecuriteAllergies, type SecuriteInteractions } from '@/components/drug/FicheSecurite'
 import { AdInContent, AdSidebar } from '@/components/ads/AdBanner'
+import { SubstancesSms } from '@/components/drug/SubstancesSms'
+import { getCachedSubstancesSms } from '@/lib/sms'
 
 const TYPE_LABELS: Record<string, { fr: string; ar: string }> = {
   GE: { fr: 'Générique', ar: 'جنيس' }, 'Gé': { fr: 'Générique', ar: 'جنيس' }, RE: { fr: 'Référence étrangère', ar: 'مرجعي أجنبي' },
@@ -302,7 +304,7 @@ export async function MedicamentDetail(
   const isNonRenouv = med.source === 'non_renouvele'
 
   const familleSlug = med.source === 'enregistrement' ? marqueSlug(med.nom_marque) : ''
-  const [alternatifs, atcHierarchy, famille, insights, monographieRaw, ppa, rcps, interactionsVers, interactionsAnsm, termino] = await Promise.all([
+  const [alternatifs, atcHierarchy, famille, insights, monographieRaw, ppa, rcps, interactionsVers, interactionsAnsm, termino, substancesSms] = await Promise.all([
     getCachedAlternatifsDCI(med.dci, 10),
     getCachedAtcHierarchyByDci(med.dci),
     familleSlug ? getCachedMedicamentsByMarque(familleSlug) : Promise.resolve([]),
@@ -318,6 +320,8 @@ export async function MedicamentDetail(
     med.source === 'retrait' ? Promise.resolve(null) : getInteractionsAnsm(med.dci, lang).catch(() => null),
     // Forme, voies et méthode EDQM, unités UCUM : jamais bloquant pour la fiche
     getCachedTerminologieFiche(med.forme, med.dosage, med.dci).catch(() => null),
+    // Substances EMA (SMS) : structure, formule, InChIKey — jamais bloquant pour la fiche
+    getCachedSubstancesSms(med.dci).catch(() => []),
   ])
   const monographie = hasContent(monographieRaw) ? monographieRaw : null
   // Page « famille de marque » : proposée seulement si elle regroupe plusieurs
@@ -562,6 +566,9 @@ export async function MedicamentDetail(
                   )}
                 </tbody></table>
               </section>
+
+              {/* ─── Substances actives (EMA SMS) ─────────────── */}
+              <SubstancesSms liens={substancesSms} lang={lang} />
 
               {/* ─── Conditionnement ─────────────────────────── */}
               <section className="fiche-box">
