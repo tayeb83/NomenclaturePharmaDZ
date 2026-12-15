@@ -1,8 +1,10 @@
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
+import { cache } from 'react'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
-import { getMedicamentsDciSubstitution, getAllDciList } from '@/lib/queries'
+import { getAllDciList } from '@/lib/queries'
+import { getCachedMedicamentsDciSubstitution, getCachedDciCandidatsSubstitution } from '@/lib/medicament-cache'
 import { isLang, pickLang, type Lang } from '@/lib/i18n'
 import { getCountryFlag } from '@/lib/countryFlag'
 import { medicamentPath } from '@/lib/medicament-url'
@@ -21,8 +23,26 @@ export async function generateStaticParams() {
   }
 }
 
+const substitutionPath = (dci: string) => `/substitution/${encodeURIComponent(dci.toLowerCase())}`
+
+/**
+ * DCI exacte, ou à défaut DCI candidates : la nomenclature écrit la DCI avec
+ * son sel (« DICLOFENAC SODIQUE »), donc /substitution/diclofenac ne trouvait
+ * rien et répondait 404. Partagé entre generateMetadata et la page.
+ */
+const resoudre = cache(async (dci: string) => {
+  const exact = await getCachedMedicamentsDciSubstitution(dci)
+  if (exact.reference.length + exact.generiques.length) return { exact, candidats: [] as { dci: string; n: number }[] }
+  return { exact, candidats: await getCachedDciCandidatsSubstitution(dci) }
+})
+
 export async function generateMetadata({ params }: { params: { dci: string } }): Promise<Metadata> {
   const dci = decodeURIComponent(params.dci).toUpperCase()
+  const { exact, candidats } = await resoudre(dci)
+  if (!(exact.reference.length + exact.generiques.length) && candidats.length > 1) {
+    // Page de choix : utile au visiteur, sans intérêt pour l'index.
+    return { title: `Substitution ${dci} — précisez la forme`, robots: { index: false, follow: true } }
+  }
   const canonical = `${APP_URL}/substitution/${params.dci}`
   const title = `Substitution ${dci} — génériques enregistrés en Algérie`
   const description = `Tous les génériques de ${dci} enregistrés dans la nomenclature officielle MIPH Algérie. Trouvez les équivalents disponibles.`
@@ -49,10 +69,15 @@ export default async function SubstitutionDciPage({ params }: { params: { dci: s
   const langCookie = cookies().get('lang')?.value
   const lang: Lang = isLang(langCookie) ? langCookie : 'fr'
 
-  const { reference, generiques } = await getMedicamentsDciSubstitution(dci)
+  const { exact: { reference, generiques }, candidats } = await resoudre(dci)
   const total = reference.length + generiques.length
 
-  if (!total) notFound()
+  if (!total) {
+    if (!candidats.length) notFound()
+    // Une seule DCI possible : on renvoie vers son adresse canonique.
+    if (candidats.length === 1) permanentRedirect(substitutionPath(candidats[0].dci))
+    return <ChoixDci terme={dci} candidats={candidats} lang={lang} />
+  }
 
   const substitutionUrl = `${APP_URL}/substitution/${params.dci}`
   const jsonLd = medicalPageJsonLd({
@@ -222,6 +247,46 @@ export default async function SubstitutionDciPage({ params }: { params: { dci: s
         </div>
       </div>
       <AdInContent />
+    </>
+  )
+}
+
+/** Plusieurs DCI possibles (sels différents) : le visiteur choisit. */
+function ChoixDci({ terme, candidats, lang }: { terme: string; candidats: { dci: string; n: number }[]; lang: Lang }) {
+  return (
+    <>
+      <div className="page-header">
+        <div className="container">
+          <Link href="/substitution" className="detail-back-link">
+            {pickLang(lang, { fr: '← Substitution générique', ar: '→ الاستبدال الجنيسي' })}
+          </Link>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 800, color: 'var(--navy)', margin: '12px 0 0', textTransform: 'uppercase' }}>
+            ♻️ {terme}
+          </h1>
+          <p style={{ color: 'var(--slate-600)', marginTop: 8, fontSize: 15 }}>
+            {pickLang(lang, {
+              fr: `${candidats.length} dénominations correspondent dans la nomenclature. Les sels et les formes ne sont pas forcément interchangeables : choisissez celle qui vous concerne.`,
+              ar: `${candidats.length} تسميات مطابقة في التسمية. الأملاح والأشكال ليست بالضرورة قابلة للتبادل: اختر ما يناسبك.`,
+            })}
+          </p>
+        </div>
+      </div>
+      <div className="page-body">
+        <div className="container" style={{ maxWidth: 900, display: 'grid', gap: 10 }}>
+          {candidats.map(c => (
+            <Link
+              key={c.dci}
+              href={substitutionPath(c.dci)}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 12, background: 'white', border: '1.5px solid #e2e8f0', borderRadius: 10, padding: '14px 16px', textDecoration: 'none' }}
+            >
+              <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 14 }}>{c.dci}</span>
+              <span style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>
+                {pickLang(lang, { fr: `${c.n} spécialité${c.n > 1 ? 's' : ''}`, ar: `${c.n} مستحضر` })}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
     </>
   )
 }

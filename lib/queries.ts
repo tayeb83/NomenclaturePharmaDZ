@@ -1496,11 +1496,23 @@ export async function getGeneriques() {
     dci: string; nom_marque: string; forme: string; dosage: string;
     labo: string; pays: string; type_prod: string; statut: string; annee: number; cnt: string
   }>(`
-    SELECT dci, nom_marque, forme, dosage, labo, pays, type_prod, statut, annee,
-           COUNT(*) OVER (PARTITION BY dci) AS cnt
-    FROM enregistrements
-    WHERE type_prod IN ('GE', 'Gé')
-    ORDER BY dci, nom_marque
+    WITH top AS (
+      -- Seules les 80 DCI ayant le plus de génériques sont affichées : on ne
+      -- transfère que leurs lignes (≈ 10× moins de données que la table entière).
+      SELECT dci, COUNT(*) AS cnt
+      FROM enregistrements
+      WHERE type_prod IN ('GE', 'Gé')
+      GROUP BY dci
+      HAVING COUNT(*) > 1
+      ORDER BY cnt DESC, dci ASC NULLS LAST
+      LIMIT 80
+    )
+    SELECT e.dci, e.nom_marque, e.forme, e.dosage, e.labo, e.pays, e.type_prod, e.statut, e.annee,
+           top.cnt
+    FROM enregistrements e
+    JOIN top ON e.dci IS NOT DISTINCT FROM top.dci
+    WHERE e.type_prod IN ('GE', 'Gé')
+    ORDER BY e.dci, e.nom_marque
   `)
 
   // Grouper par DCI côté JS
@@ -2069,12 +2081,42 @@ export async function getMedicamentsDciSubstitution(dci: string): Promise<{
 }> {
   const all = await query<Enregistrement>(`
     SELECT * FROM enregistrements
-    WHERE LOWER(dci) = LOWER($1)
+    WHERE LOWER(BTRIM(dci)) = LOWER(BTRIM($1))
     ORDER BY type_prod ASC, nom_marque ASC
   `, [dci])
   const reference = all.filter(m => !['GE', 'Gé'].includes(m.type_prod ?? ''))
   const generiques = all.filter(m => ['GE', 'Gé'].includes(m.type_prod ?? ''))
   return { reference, generiques }
+}
+
+/**
+ * DCI de la nomenclature qui correspondent à un nom « court » saisi dans l'URL
+ * de substitution. La nomenclature écrit la DCI avec son sel (« DICLOFENAC
+ * SODIQUE », « ATORVASTATINE CALCIQUE TRIHYDRATE EXPRIME EN ATORVASTATINE ») :
+ * /substitution/diclofenac ne trouve donc rien en égalité stricte.
+ * On retient les DCI qui commencent par le terme (mot entier) ou dont la forme
+ * « exprimé en » le cite. Accents et casse ignorés.
+ */
+export async function getDciCandidatsSubstitution(terme: string): Promise<{ dci: string; n: number }[]> {
+  const t = terme.replace(/\s+/g, ' ').trim()
+  if (t.length < 3) return []
+  const like = t.replace(/[\\%_]/g, m => `\\${m}`)
+  return query<{ dci: string; n: number }>(`
+    WITH d AS (
+      SELECT BTRIM(dci) AS dci, UPPER(UNACCENT(BTRIM(dci))) AS k
+      FROM enregistrements
+      WHERE dci IS NOT NULL
+    ), t AS (SELECT UPPER(UNACCENT($1)) AS v)
+    SELECT d.dci, COUNT(*)::INT AS n
+    FROM d, t
+    WHERE d.k = t.v
+       OR d.k LIKE t.v || ' %'
+       OR d.k LIKE '% EXPRIM% EN ' || t.v
+       OR d.k LIKE '% EXPRIM% EN ' || t.v || ' %'
+    GROUP BY d.dci
+    ORDER BY n DESC, d.dci
+    LIMIT 30
+  `, [like])
 }
 
 // ─── DIFF ENTRE VERSIONS ──────────────────────────────────────

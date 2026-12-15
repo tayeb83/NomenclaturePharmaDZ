@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { checkAdminAuth } from '@/lib/admin-auth'
 import { query } from '@/lib/db'
-import { getGardeCoverage } from '@/lib/garde'
+import { getGardeCoverageFresh as getGardeCoverage } from '@/lib/garde'
 import {
   currentMonthInAlgiers,
   isGardeGranularity,
