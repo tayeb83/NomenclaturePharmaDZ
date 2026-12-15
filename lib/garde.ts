@@ -4,6 +4,7 @@
  * /pharmacie-de-garde/[wilaya]/[commune] (rendu serveur pour l'indexation).
  * Garder une seule implémentation évite que les deux surfaces divergent.
  */
+import { unstable_cache } from 'next/cache'
 import { query, queryOne } from '@/lib/db'
 import type { GardeShift, GardeRosterMeta, GardeCoverageEntry } from '@/lib/db-types'
 import { slugify } from '@/lib/slug'
@@ -31,7 +32,12 @@ const ROSTER_META_FIELDS = `
   period_from, period_to, review_status, issuer_fr, source_page, imported_at
 `
 
-export async function getGardeCoverage(): Promise<GardeCoverageEntry[]> {
+/**
+ * Couverture lue directement en base (admin). Les pages publiques passent par
+ * `getGardeCoverage`, mise en cache : elle était appelée sur chaque page de
+ * garde et par l'app (≈ 270 000 appels), deuxième source d'egress Supabase.
+ */
+export async function getGardeCoverageFresh(): Promise<GardeCoverageEntry[]> {
   return query<GardeCoverageEntry>(`
     SELECT DISTINCT ON (wilaya_code, commune_code)
       wilaya_code, wilaya_name_fr, wilaya_name_ar,
@@ -41,6 +47,16 @@ export async function getGardeCoverage(): Promise<GardeCoverageEntry[]> {
     ORDER BY wilaya_code, commune_code, imported_at DESC
   `)
 }
+
+/**
+ * Les rosters sont importés par scripts/import_garde.py, hors de l'app : pas de
+ * tag à invalider, on rafraîchit donc toutes les 10 minutes.
+ */
+export const getGardeCoverage: () => Promise<GardeCoverageEntry[]> = unstable_cache(
+  () => getGardeCoverageFresh(),
+  ['garde-coverage-v1'],
+  { revalidate: 600 }
+)
 
 export type WilayaHubEntry = {
   code: string

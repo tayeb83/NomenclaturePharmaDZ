@@ -1496,11 +1496,23 @@ export async function getGeneriques() {
     dci: string; nom_marque: string; forme: string; dosage: string;
     labo: string; pays: string; type_prod: string; statut: string; annee: number; cnt: string
   }>(`
-    SELECT dci, nom_marque, forme, dosage, labo, pays, type_prod, statut, annee,
-           COUNT(*) OVER (PARTITION BY dci) AS cnt
-    FROM enregistrements
-    WHERE type_prod IN ('GE', 'Gé')
-    ORDER BY dci, nom_marque
+    WITH top AS (
+      -- Seules les 80 DCI ayant le plus de génériques sont affichées : on ne
+      -- transfère que leurs lignes (≈ 10× moins de données que la table entière).
+      SELECT dci, COUNT(*) AS cnt
+      FROM enregistrements
+      WHERE type_prod IN ('GE', 'Gé')
+      GROUP BY dci
+      HAVING COUNT(*) > 1
+      ORDER BY cnt DESC, dci ASC NULLS LAST
+      LIMIT 80
+    )
+    SELECT e.dci, e.nom_marque, e.forme, e.dosage, e.labo, e.pays, e.type_prod, e.statut, e.annee,
+           top.cnt
+    FROM enregistrements e
+    JOIN top ON e.dci IS NOT DISTINCT FROM top.dci
+    WHERE e.type_prod IN ('GE', 'Gé')
+    ORDER BY e.dci, e.nom_marque
   `)
 
   // Grouper par DCI côté JS

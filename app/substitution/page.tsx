@@ -1,4 +1,4 @@
-import { getGeneriques } from '@/lib/queries'
+import { getCachedGeneriques } from '@/lib/medicament-cache'
 import { SubstitutionClient } from './SubstitutionClient'
 import type { Metadata } from 'next'
 
@@ -12,6 +12,6 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic'
 
 export default async function SubstitutionPage() {
-  const generiques = await getGeneriques()
+  const generiques = await getCachedGeneriques()
   return <SubstitutionClient generiques={generiques} />
 }

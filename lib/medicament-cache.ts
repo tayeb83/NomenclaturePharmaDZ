@@ -16,7 +16,7 @@
  */
 
 import { unstable_cache } from 'next/cache'
-import { getMedicamentById, getAlternatifsDCI, getAtcHierarchyByDci, getMedicamentsByDci, getMedicamentsByMarque, getStats, getMedicamentInsightsData, type MedicamentInsightsData } from './queries'
+import { getMedicamentById, getAlternatifsDCI, getGeneriques, getAllMedicamentIds, getAtcHierarchyByDci, getMedicamentsByDci, getMedicamentsByMarque, getStats, getMedicamentInsightsData, type MedicamentInsightsData } from './queries'
 import type { MedicamentDetail, AtcCode, Enregistrement, Stats } from './db-types'
 import { query } from './db'
 import { medicamentSlug, type SlugIndexEntry } from './medicament-url'
@@ -131,3 +131,21 @@ export async function getCachedSlugIndex(): Promise<SlugIndexEntry[]> {
   const sources = ['enregistrement', 'retrait', 'non_renouvele']
   return tuples.map(([slug, t, id]) => ({ slug, source: sources[t], id }))
 }
+
+/**
+ * Page /substitution : la liste des génériques ne change qu'à l'ingestion.
+ * Sans ce cache, chaque affichage relisait les génériques en base — c'était
+ * la première source d'egress Supabase (quota du plan gratuit dépassé).
+ */
+export const getCachedGeneriques: typeof getGeneriques = unstable_cache(
+  () => getGeneriques(),
+  ['generiques-v2'],
+  { revalidate: REVALIDATE_SECONDS, tags: [NOMENCLATURE_TAG] }
+)
+
+/** Sitemap : identité de toutes les fiches, relue une fois par jour au plus. */
+export const getCachedAllMedicamentIds: typeof getAllMedicamentIds = unstable_cache(
+  () => getAllMedicamentIds(),
+  ['all-medicament-ids-v1'],
+  { revalidate: REVALIDATE_SECONDS, tags: [NOMENCLATURE_TAG] }
+)

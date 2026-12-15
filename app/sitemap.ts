@@ -1,6 +1,5 @@
 import { MetadataRoute } from 'next'
 import {
-  getAllMedicamentIds,
   getAllLaboSlugs,
   getAllDciList,
   getAllFormeList,
@@ -11,6 +10,7 @@ import {
   getLettreCounts,
 } from '@/lib/queries'
 import { getGardeCoverage, slugify } from '@/lib/garde'
+import { getCachedAllMedicamentIds } from '@/lib/medicament-cache'
 import { getDirectoryPlaces, getAllPharmacyRefs, groupByWilaya, pharmacyPath } from '@/lib/annuaire'
 import { medicamentPath } from '@/lib/medicament-url'
 import { getAllArticles } from '@/lib/articles-db'
@@ -56,7 +56,7 @@ type FicheUrl = { url: string; lastModified?: Date; changeFrequency: 'monthly' |
 async function loadFicheUrls(catalogueDate?: Date): Promise<FicheUrl[]> {
   // Les produits non renouvelés sont en `noindex` (cf. buildMedicamentMetadata) :
   // les déclarer dans le sitemap enverrait un signal contradictoire.
-  const ids = (await getAllMedicamentIds().catch(() => [])).filter(med => med.source !== 'non_renouvele')
+  const ids = (await getCachedAllMedicamentIds().catch(() => [])).filter(med => med.source !== 'non_renouvele')
   const langs = INCLUDE_AR_FICHES ? (['fr', 'ar'] as const) : (['fr'] as const)
   return langs.flatMap(lang =>
     ids.map(med => {
