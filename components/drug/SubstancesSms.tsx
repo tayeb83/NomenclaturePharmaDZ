@@ -14,7 +14,7 @@ const RELATIONS = {
   },
   'fraction-active': {
     fr: 'Ce sel n’est pas dans SMS : la fiche montre sa fraction active',
-    ar: 'هذا الملح غير موجود في SMS: تُعرض جزيئته الفعالة',
+    ar: 'هذا الملح غير موجود في SMS: يُعرض جزؤه الفعال',
     court: { fr: 'fraction active', ar: 'الجزء الفعال' },
   },
 } as const
@@ -55,7 +55,7 @@ function Carte({ lien, lang }: { lien: LienSms; lang: Lang }) {
         </div>
         {nomFr && <div className="sms-nom-fr" dir="ltr">{nomFr}</div>}
         <dl className="sms-grille">
-          {s.formule && (<><dt>{pickLang(lang, { fr: 'Formule brute', ar: 'الصيغة الجزيئية' })}</dt><dd><Formule formule={s.formule} /></dd></>)}
+          {s.formule && (<><dt>{pickLang(lang, { fr: 'Formule brute', ar: 'الصيغة الكيميائية' })}</dt><dd><Formule formule={s.formule} /></dd></>)}
           {masse && (<><dt>{pickLang(lang, { fr: 'Masse molaire', ar: 'الكتلة المولية' })}</dt><dd dir="ltr">{masse}</dd></>)}
           {s.inchikey && (<><dt>InChIKey</dt><dd><InChIKey cle={s.inchikey} /></dd></>)}
           {lien.fraction && (
