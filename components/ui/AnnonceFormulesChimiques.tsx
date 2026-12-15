@@ -31,8 +31,8 @@ export function AnnonceFormulesChimiques({ lang }: { lang: Lang }) {
     <aside className="annonce-rcp annonce-ligne" aria-label={ar ? 'جديد' : 'Nouveauté'}>
       <span className="annonce-rcp-tag">{ar ? 'جديد' : 'Nouveau'}</span>
       <p className="annonce-rcp-texte">
-        <strong>{ar ? '🧪 جزيء كل دواء' : '🧪 La molécule de chaque médicament'}</strong>
-        {ar ? ' على بطاقته' : ' sur sa fiche'}
+        <strong>{ar ? '🧪 الصيغة الكيميائية لكل دواء' : '🧪 La molécule de chaque médicament'}</strong>
+        {ar ? ' في بطاقته' : ' sur sa fiche'}
         <span className="annonce-ligne-plus">{ar ? ': البنية وInChIKey' : ' : structure et InChIKey'}</span>
         {' · '}
         <Link href={`/articles/${ARTICLE_FORMULES_CHIMIQUES_SLUG}${ar ? '-ar' : ''}`}>{ar ? 'اقرأ ←' : 'Lire →'}</Link>
