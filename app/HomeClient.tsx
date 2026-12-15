@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 import { AdHorizontal } from '@/components/ads/AdBanner'
 import { SearchBox } from '@/components/search/SearchBox'
-import { AnnonceOctobre2026 } from '@/components/ui/AnnonceOctobre2026'
+import { AnnonceFormulesChimiques } from '@/components/ui/AnnonceFormulesChimiques'
 import { getFeaturedArticles } from '@/lib/articles'
 import { medicamentPath } from '@/lib/medicament-url'
 import type { HomeChiffres } from '@/lib/home-chiffres'
@@ -93,7 +93,7 @@ export function HomeClient({
       {/* ─── 1. Recherche ─── */}
       <section className="hero home-hero home-simple">
         <div className="container">
-          <AnnonceOctobre2026 lang={lang} />
+          <AnnonceFormulesChimiques lang={lang} />
           <span className="hero-eyebrow">
             {formattedDate
               ? t(`Nomenclature officielle · mise à jour du ${formattedDate}`, `التسمية الرسمية · آخر تحديث ${formattedDate}`)

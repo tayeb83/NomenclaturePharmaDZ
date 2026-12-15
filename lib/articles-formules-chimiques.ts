@@ -9,10 +9,12 @@ import type { Article } from './articles'
  * les structures des visuels ont été dessinées avec RDKit et leurs InChIKeys recalculées : elles sont identiques.
  * Visuels : public/articles/formules/ ; vignette de partage : assets/articles/formules-chimiques.png.
  */
+export const ARTICLE_FORMULES_CHIMIQUES_SLUG = 'formule-chimique-inchikey-substance-active-medicament-algerie'
+
 export const ARTICLES_FORMULES_CHIMIQUES: Article[] = [
   // ─────────────────────────────── FR ───────────────────────────────
   {
-    slug: 'formule-chimique-inchikey-substance-active-medicament-algerie',
+    slug: ARTICLE_FORMULES_CHIMIQUES_SLUG,
     lang: 'fr',
     audience: 'professionnel',
     title: 'Pour les amoureux des formules chimiques : la molécule de chaque médicament, sur sa fiche',
@@ -181,7 +183,7 @@ export const ARTICLES_FORMULES_CHIMIQUES: Article[] = [
 
   // ─────────────────────────────── AR ───────────────────────────────
   {
-    slug: 'formule-chimique-inchikey-substance-active-medicament-algerie-ar',
+    slug: `${ARTICLE_FORMULES_CHIMIQUES_SLUG}-ar`,
     lang: 'ar',
     audience: 'professionnel',
     title: 'لعشّاق الصيغ الكيميائية: جزيء كل دواء على بطاقته',
