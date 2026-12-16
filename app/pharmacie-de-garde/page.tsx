@@ -43,7 +43,7 @@ export default async function GardeHubPage() {
           des listes officielles des Directions de la Santé et de la Population (DSP).
         </p>
         <p style={{ fontSize: 13, marginTop: 8 }}>
-          <a href="/garde" style={{ color: 'var(--blue)' }}>→ Trouver la pharmacie de garde la plus proche de moi</a>
+          <a href="/pharmacie-de-garde/autour-de-moi" style={{ color: 'var(--blue)' }}>→ Trouver la pharmacie de garde la plus proche de moi</a>
           {' · '}
           <a href="/ar/pharmacie-de-garde" style={{ color: 'var(--blue)' }}>بالعربية</a>
         </p>

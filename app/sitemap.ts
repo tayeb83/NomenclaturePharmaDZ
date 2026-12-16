@@ -235,6 +235,18 @@ export default async function sitemap({ id }: { id: number | string }): Promise<
       priority: 0.85,
     },
     {
+      url: `${APP_URL}/pharmacie-de-garde/autour-de-moi`,
+      lastModified: now,
+      changeFrequency: 'daily',
+      priority: 0.8,
+    },
+    {
+      url: `${APP_URL}/ar/pharmacie-de-garde/autour-de-moi`,
+      lastModified: now,
+      changeFrequency: 'daily',
+      priority: 0.75,
+    },
+    {
       url: `${APP_URL}/pharmacies`,
       lastModified: now,
       changeFrequency: 'weekly',

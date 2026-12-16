@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { getGardeCoverage, buildWilayaHub } from '@/lib/garde'
-import { GardeWilayaView, loadWilayaPage } from '../GardeWilayaView'
+import { GardeWilayaView, loadWilayaPage, wilayaTitles } from '../GardeWilayaView'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
 
@@ -15,11 +15,14 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { wilaya: slug } = await params
-  const { wilaya } = await loadWilayaPage(slug)
+  const data = await loadWilayaPage(slug)
+  const { wilaya } = data
   const frUrl = `${APP_URL}/pharmacie-de-garde/${slug}`
   const arUrl = `${APP_URL}/ar/pharmacie-de-garde/${slug}`
-  const title = `Pharmacie de garde ${wilaya.name_fr} – aujourd'hui, cette nuit`
-  const description = `Pharmacies de garde à ${wilaya.name_fr} : liste du jour avec adresses, téléphones et horaires, d'après les listes officielles de la DSP, mise à jour quotidiennement.`
+  // Titre daté (régénéré toutes les 5 minutes) : « pharmacie de garde Oran aujourd'hui ».
+  const { title } = wilayaTitles(data, 'fr')
+  const n = data.shiftsToday.length
+  const description = `${n ? `${n} gardes aujourd'hui` : 'Pharmacies de garde'} à ${wilaya.name_fr}, toutes communes : adresses, téléphones, horaires et vendredi, d'après les listes officielles de la DSP.`
   return {
     title,
     description,

@@ -1631,3 +1631,76 @@ a.home-bar-row:hover .home-bar-name { color: var(--blue); text-decoration: under
 @media print {
   .sms-structure:not(.ok) { display: none; }
 }
+
+/* ─── Pharmacies de garde : page wilaya et « autour de moi » ─────────────── */
+.gx-page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 64px; }
+.gx-crumbs { font-size: 13px; color: var(--slate-500); margin-bottom: 14px; }
+.gx-crumbs a { color: var(--slate-500); }
+.gx-live { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; letter-spacing: .02em; color: #065f46; text-transform: uppercase; }
+.gx-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-light); }
+.gx-live.is-upcoming { color: #92400e; }
+.gx-live.is-upcoming::before { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-light); }
+.gx-h1 { font-family: var(--font-display); font-size: clamp(28px, 4vw, 40px); line-height: 1.08; font-weight: 800; color: var(--navy); margin: 6px 0 0; text-wrap: balance; }
+.gx-date { font-size: 19px; font-weight: 700; color: #8a611a; }
+.gx-alt { font-size: 17px; color: var(--slate-600); }
+.gx-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+.gx-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 10px; font-weight: 700; font-size: 14.5px; text-decoration: none; border: 1px solid transparent; cursor: pointer; font-family: inherit; }
+.gx-btn-call { background: #047857; color: #fff; }
+.gx-btn-call:hover { background: #065f46; color: #fff; }
+.gx-btn-route { background: #fff; color: var(--blue); border: 2px solid var(--blue); }
+.gx-btn-route:hover { background: var(--blue-light); color: var(--blue); }
+.gx-btn-wa { background: #0f7a40; color: #fff; }
+.gx-btn-wa:hover { background: #0b6033; color: #fff; }
+.gx-btn-fb { background: var(--blue); color: #fff; }
+.gx-btn-fb:hover { background: var(--navy); color: #fff; }
+.gx-btn-ghost { background: #fff; color: var(--navy); border-color: var(--slate-200); }
+.gx-btn-ghost:hover { background: var(--slate-50); color: var(--navy); }
+.gx-btn-icon { width: 44px; padding: 0; background: var(--blue-light); color: var(--blue); }
+.gx-btn-big { min-height: 50px; font-size: 16.5px; flex: 1; }
+.gx-tabs { display: inline-flex; gap: 4px; background: var(--slate-200); border-radius: 12px; padding: 4px; flex-wrap: wrap; }
+.gx-tab { border: 0; background: transparent; border-radius: 9px; padding: 9px 16px; font-size: 15px; color: var(--slate-700); cursor: pointer; font-family: inherit; text-decoration: none; }
+.gx-tab[aria-selected='true'] { background: #fff; color: var(--navy); font-weight: 800; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.gx-layout { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.gx-side { flex: 1 1 220px; max-width: 280px; display: flex; flex-direction: column; gap: 12px; }
+.gx-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+/* Sur téléphone, les pharmacies passent avant la liste des communes. */
+@media (max-width: 860px) { .gx-side { max-width: none; order: 2; } }
+.gx-box { background: #fff; border: 1px solid var(--slate-200); border-radius: 12px; }
+.gx-kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8a611a; }
+.gx-communes { padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.gx-communes a { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; color: var(--navy); text-decoration: none; font-size: 15px; }
+.gx-communes a:hover { background: var(--slate-100); }
+.gx-communes a.is-current { background: var(--navy); color: #fff; font-weight: 700; }
+.gx-count { font-family: var(--font-mono); font-size: 13px; }
+.gx-map { height: 260px; border-radius: 16px; overflow: hidden; border: 1px solid #d5e1ee; background: var(--blue-light); }
+.gx-map-tall { height: 480px; }
+@media (max-width: 860px) { .gx-map-tall { height: 300px; } }
+.gx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
+.gx-card { background: #fff; border: 1px solid var(--slate-200); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.gx-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.gx-name { font-weight: 700; font-size: 16.5px; color: var(--navy); }
+.gx-sub { font-size: 14px; color: var(--slate-600); }
+.gx-hours { font-family: var(--font-mono); font-size: 12px; color: #065f46; background: var(--green-light); border-radius: 6px; padding: 3px 7px; white-space: nowrap; }
+.gx-hours.is-later { color: #78350f; background: var(--amber-light); }
+.gx-links { display: flex; gap: 16px; font-size: 14px; font-weight: 700; margin-top: 2px; flex-wrap: wrap; }
+.gx-links a { color: var(--blue); text-decoration: none; }
+.gx-links a:hover { text-decoration: underline; }
+.gx-h2 { font-size: 22px; font-weight: 800; color: var(--navy); margin: 4px 0 0; }
+.gx-h2 small { font-size: 15px; font-weight: 500; color: var(--slate-500); }
+.gx-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--slate-500); border-top: 1px solid var(--slate-200); padding-top: 12px; }
+.gx-cta { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-radius: 12px; padding: 14px 16px; text-decoration: none; color: var(--navy); background: var(--blue-light); flex: 1 1 260px; }
+.gx-cta b { color: var(--blue); }
+.gx-cta:hover { color: var(--navy); filter: brightness(.98); }
+.gx-hero { background: #fff; border: 2px solid var(--green); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(18,35,63,.10); display: flex; flex-direction: column; gap: 12px; }
+.gx-hero.is-upcoming { border-color: var(--amber); }
+.gx-hero-name { font-size: 23px; font-weight: 800; color: var(--navy); }
+.gx-dist { font-family: var(--font-mono); font-size: 22px; color: var(--blue); white-space: nowrap; }
+.gx-list { list-style: none; margin: 0; padding: 0; }
+.gx-list li { padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--slate-100); }
+.gx-list li:last-child { border-bottom: 0; }
+.gx-note { border-radius: 10px; padding: 12px 14px; font-size: 14.5px; background: var(--amber-light); color: #78350f; }
+@media print {
+  .gx-actions, .gx-tabs, .gx-map, .gx-side, .gx-cta, .site-nav, footer, ins { display: none !important; }
+  .gx-card { break-inside: avoid; }
+}

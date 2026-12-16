@@ -42,6 +42,8 @@ export default async function GardeHubPageAr() {
           الأسماء والعناوين وأرقام الهاتف وأوقات المناوبة، من القوائم الرسمية لمديريات الصحة والسكان (DSP).
         </p>
         <p style={{ fontSize: 13, marginTop: 8 }}>
+          <a href="/ar/pharmacie-de-garde/autour-de-moi" style={{ color: 'var(--blue)' }}>← ابحث عن أقرب صيدلية مناوبة مني</a>
+          {' · '}
           <a href="/pharmacie-de-garde" style={{ color: 'var(--blue)' }}>En français</a>
         </p>
       </div>

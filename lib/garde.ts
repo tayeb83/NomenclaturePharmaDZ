@@ -229,3 +229,67 @@ export async function getGardeMonth(wilaya: string, commune: string, monthParam:
 
   return { wilaya_code: wilaya, commune_code: commune, month, coverage: rosterMeta, data: rows }
 }
+
+/** Garde avec sa commune : les pages wilaya et « autour de moi » mêlent plusieurs communes. */
+export type GardeShiftPlaced = GardeShift & {
+  wilaya_code: string
+  commune_code: string
+  /** duty_date en texte AAAA-MM-JJ : le pilote pg rend sinon un Date dépendant du fuseau du serveur. */
+  duty_day: string
+}
+
+/**
+ * Gardes de plusieurs communes pour une liste de dates, en une seule requête
+ * (les couples wilaya/commune passent en deux tableaux parallèles).
+ */
+async function getGardeShiftsForPlaces(
+  places: { wilaya_code: string; commune_code: string }[],
+  dates: string[],
+): Promise<GardeShiftPlaced[]> {
+  if (!places.length || !dates.length) return []
+  const premium = await premiumTableAvailable()
+  return query<GardeShiftPlaced>(`
+    SELECT ${shiftFields(premium)}, dp.wilaya_code, dp.commune_code,
+      to_char(dp.duty_date, 'YYYY-MM-DD') AS duty_day
+    FROM garde_duty_periods dp
+    JOIN unnest($1::text[], $2::text[]) AS place(w, c)
+      ON place.w = dp.wilaya_code AND place.c = dp.commune_code
+    JOIN garde_pharmacies ph ON ph.id = dp.pharmacy_id
+    ${premiumJoin(premium)}
+    WHERE dp.duty_date = ANY($3::date[])
+    ORDER BY dp.duty_date ASC, dp.starts_at ASC, ${premiumOrder(premium)}COALESCE(ph.name_fr, ph.name_ar)
+  `, [places.map(p => p.wilaya_code), places.map(p => p.commune_code), dates])
+}
+
+/**
+ * Gardes de toutes les communes couvertes d'une wilaya, pour les dates
+ * demandées (aujourd'hui et vendredi sur la page wilaya). Mis en cache
+ * 10 minutes par wilaya et par dates, comme la couverture.
+ */
+export const getGardeWilayaDays: (wilayaSlug: string, dates: string[]) => Promise<GardeShiftPlaced[]> = unstable_cache(
+  async (wilayaSlug: string, dates: string[]) => {
+    const coverage = await getGardeCoverage()
+    const places = coverage.filter(c => slugify(c.wilaya_name_fr) === wilayaSlug)
+    return getGardeShiftsForPlaces(places, dates)
+  },
+  ['garde-wilaya-days-v1'],
+  { revalidate: 600 }
+)
+
+/**
+ * Gardes géolocalisées de toutes les zones couvertes, la veille et le jour
+ * donné (une garde de nuit commencée la veille court encore le matin). Base
+ * commune à toutes les recherches « autour de moi » d'une même journée :
+ * la position de l'utilisateur n'entre pas dans la requête ni dans le cache.
+ */
+export const getGardeAroundBase: (date: string) => Promise<GardeShiftPlaced[]> = unstable_cache(
+  async (date: string) => {
+    const coverage = await getGardeCoverage()
+    const [y, m, d] = date.split('-').map(Number)
+    const eve = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10)
+    const rows = await getGardeShiftsForPlaces(coverage, [eve, date])
+    return rows.filter(r => r.lat != null && r.lng != null)
+  },
+  ['garde-around-base-v1'],
+  { revalidate: 600 }
+)

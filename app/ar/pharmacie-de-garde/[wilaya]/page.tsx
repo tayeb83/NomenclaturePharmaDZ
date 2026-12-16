@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { getGardeCoverage, buildWilayaHub } from '@/lib/garde'
-import { GardeWilayaView, loadWilayaPage } from '@/app/pharmacie-de-garde/GardeWilayaView'
+import { GardeWilayaView, loadWilayaPage, wilayaTitles } from '@/app/pharmacie-de-garde/GardeWilayaView'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
 
@@ -15,12 +15,13 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { wilaya: slug } = await params
-  const { wilaya } = await loadWilayaPage(slug)
+  const data = await loadWilayaPage(slug)
+  const { wilaya } = data
   const name = wilaya.name_ar || wilaya.name_fr
   const frUrl = `${APP_URL}/pharmacie-de-garde/${slug}`
   const arUrl = `${APP_URL}/ar/pharmacie-de-garde/${slug}`
-  const title = `صيدلية المناوبة ${name} – اليوم وهذه الليلة`
-  const description = `صيدليات المناوبة في ${name}: قائمة اليوم مع العناوين وأرقام الهاتف وأوقات المناوبة، من القوائم الرسمية لمديرية الصحة والسكان.`
+  const { title } = wilayaTitles(data, 'ar')
+  const description = `صيدليات المناوبة في ${name}، كل البلديات: العناوين وأرقام الهاتف وأوقات المناوبة اليوم ويوم الجمعة، من القوائم الرسمية لمديرية الصحة والسكان.`
   return {
     title,
     description,
