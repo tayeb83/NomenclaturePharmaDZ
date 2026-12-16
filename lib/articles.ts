@@ -87,9 +87,11 @@ import { ARTICLES_RCP } from './articles-rcp'
 import { ARTICLES_APPLICATION } from './articles-application'
 import { ARTICLES_OCTOBRE_2026 } from './articles-octobre-2026'
 import { ARTICLES_FORMULES_CHIMIQUES } from './articles-formules-chimiques'
+import { ARTICLES_GOOGLE_PLAY } from './articles-google-play'
 
 export const ARTICLES: Article[] = [
   // en tête : nouveauté mise en avant sur l'accueil (getFeaturedArticles prend les premiers)
+  ...ARTICLES_GOOGLE_PLAY,
   ...ARTICLES_FORMULES_CHIMIQUES,
   ...ARTICLES_OCTOBRE_2026,
   ...ARTICLES_APPLICATION,

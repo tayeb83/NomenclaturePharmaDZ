@@ -30,8 +30,8 @@ export const ARTICLES_APPLICATION: Article[] = [
         answer: 'Oui. Elle est gratuite et sans inscription. Elle s’installe depuis le site : aucun store, aucun fichier à télécharger.',
       },
       {
-        question: 'Pourquoi n’est-elle pas sur l’App Store ou Google Play ?',
-        answer: 'Les stores imposent aux applications de santé des conditions réservées aux entreprises. En l’installant depuis le site, vous avez toutes les fonctions, y compris les allergies et les interactions, et les mises à jour arrivent sans rien faire.',
+        question: 'Et sur Google Play ou l’App Store ?',
+        answer: 'DwaDZ est aussi sur Google Play pour Android, dans une version sans allergies ni interactions : les stores réservent ces fonctions de santé aux entreprises. Une version iPhone est en préparation pour l’App Store. En l’installant depuis le site, vous avez toutes les fonctions, y compris les allergies et les interactions, et les mises à jour arrivent sans rien faire.',
       },
       {
         question: 'Comment se fait la mise à jour ?',
@@ -180,8 +180,8 @@ export const ARTICLES_APPLICATION: Article[] = [
         answer: 'نعم، مجاني وبدون تسجيل. يُثبَّت من الموقع: لا متجر ولا ملف للتنزيل.',
       },
       {
-        question: 'لماذا ليس على App Store أو Google Play؟',
-        answer: 'تفرض المتاجر على تطبيقات الصحة شروطًا خاصة بالشركات. بتثبيته من الموقع تحصل على كل الوظائف، بما فيها الحساسية والتداخلات، وتصلك التحديثات تلقائيًا.',
+        question: 'وماذا عن Google Play وApp Store؟',
+        answer: 'DwaDZ متوفّر أيضًا على Google Play لأندرويد، في نسخة دون الحساسية والتداخلات: تحصر المتاجر هذه الخدمات الصحية في الشركات. ونسخة الآيفون قيد التحضير لمتجر App Store. بتثبيته من الموقع تحصل على كل الوظائف، بما فيها الحساسية والتداخلات، وتصلك التحديثات تلقائيًا.',
       },
       {
         question: 'كيف يتم التحديث؟',
