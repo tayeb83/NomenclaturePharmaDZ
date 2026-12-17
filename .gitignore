@@ -35,3 +35,6 @@ __pycache__/
 
 # Training : e-mails de dev (contiennent des liens de connexion)
 .training-outbox/
+
+# OCR Tesseract.js : copié par scripts/copy-tesseract.mjs
+/public/tesseract/

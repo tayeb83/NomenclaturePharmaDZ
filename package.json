@@ -4,7 +4,9 @@
   "description": "Nomenclature pharmaceutique algérienne pour les pharmaciens",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-tesseract.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-tesseract.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
@@ -29,7 +31,8 @@
     "test:icones": "node lib/dwadz-icons/test_parity.js",
     "sync:app": "node scripts/sync-app-pwa.mjs ../dwadz-mobile",
     "test:garde": "node --test --test-concurrency=1 \"tests/garde/*.test.ts\"",
-    "test:social": "node --test --test-concurrency=1 \"tests/social/*.test.ts\""
+    "test:social": "node --test --test-concurrency=1 \"tests/social/*.test.ts\"",
+    "test:ordonnance": "node --test --test-concurrency=1 \"tests/ordonnance/*.test.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
@@ -50,9 +53,11 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-leaflet": "^4.2.1",
+    "tesseract.js": "^7.0.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@tesseract.js-data/fra": "^1.0.0",
     "@types/leaflet": "^1.9.8",
     "@types/node": "^20.14.9",
     "@types/nodemailer": "^7.0.11",
