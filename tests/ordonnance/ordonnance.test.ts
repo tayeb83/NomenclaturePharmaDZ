@@ -123,3 +123,9 @@ test('texteSansEntete : médecin, patient et date ne partent pas au serveur', ()
   assert.ok(!/EXEMPLE|Patient|Signature|Le 15/.test(t))
   assert.match(t, /DOLIPRANE/)
 })
+
+test('« N° d’ordre » et numéro d’ordonnance ne sont pas des médicaments', () => {
+  assert.deepEqual(extraireLignes("N° d'ordre :28/05954 N° 3 M'sila 15 mg\nNo 1001943\nNEUROVIT 200 mg"), [
+    { nom: 'NEUROVIT', dosage: '200 mg', forme: null, posologie: null, texte: 'NEUROVIT 200 mg' },
+  ])
+})

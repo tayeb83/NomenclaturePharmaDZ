@@ -225,7 +225,7 @@ const DOSAGE_RE = /(\d+(?:[.,]\d+)?)\s*(mg|g|µg|mcg|ui|ml|%)(\s*\/\s*\d*\s*(?:m
 const FORME_RE = /(?:^|[\s,.;:(])(comprim[ée]s?(?:\s+(?:pellicul[ée]s?|effervescents?|s[ée]cables?|dispersibles?))?|cpr?s?|g[ée]lules?|caps(?:ules?)?|sirop|susp(?:ension)?|sachets?|poudre|inj(?:ectable)?|amp(?:oules?)?|flacons?|suppo(?:sitoires?)?|pommade|cr[èe]me|collyre|gouttes?|gtt|spray|a[ée]rosol|inhal\w*)(?=$|[\s,.;:)])/i
 const POSO_RE = /(\d+\s*(?:fois|x)\s*(?:\/|par)?\s*j(?:our)?|par\s+jour|\/\s*j\b|matin|midi|soir|au\s+coucher|pendant\s+\d+|\d+\s*jours?|\d+\s*semaines?|\d+\s*mois\b|\d+\s*(?:cp|gél|gel|sachets?|c\.?\s*à\s*[cs]|cuill))/i
 /** En-tête et pied d'ordonnance : jamais des médicaments (et souvent des données personnelles). */
-const ENTETE_RE = /^(dr\b|docteur|pr\b|professeur|nom\b|pr[ée]nom|[âa]ge\b|poids|date\b|le\s+\d|t[ée]l|adresse|cabinet|clinique|h[ôo]pital|ordonnance|signature|cachet|n[ée]e?\s|mme\b|mlle\b|melle\b|mr\b|m\.\s|patient|sp[ée]cialiste|m[ée]decin|ordre\b|cnas|casnos|qr\b)/i
+const ENTETE_RE = /^(n[°ºo]\s*\.?\s*(d['’]ordre|\d)|n°|dr\b|docteur|pr\b|professeur|nom\b|pr[ée]nom|[âa]ge\b|poids|date\b|le\s+\d|t[ée]l|adresse|cabinet|clinique|h[ôo]pital|ordonnance|signature|cachet|n[ée]e?\s|mme\b|mlle\b|melle\b|mr\b|m\.\s|patient|sp[ée]cialiste|m[ée]decin|ordre\b|cnas|casnos|qr\b)/i
 /** Première forme citée, hors posologie : dans « 5 mg 1 cp le soir », « 1 cp » est une quantité à prendre. */
 function formeDansLigne(ligne: string): RegExpExecArray | null {
   const re = new RegExp(FORME_RE.source, 'gi')
