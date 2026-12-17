@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { checkAdminAuth } from '@/lib/admin-auth'
+import { redactionDisponible } from '@/lib/social-redaction'
 import {
   listPosts,
   generateNextCandidate,
@@ -7,6 +8,7 @@ import {
   enqueueCandidate,
   lastScheduledDate,
   normalizeLien,
+  lienDuPost,
   RUBRIQUE_ROTATION,
   type Rubrique,
 } from '@/lib/facebook-content'
@@ -24,8 +26,9 @@ export async function GET(request: NextRequest) {
     const posts = await listPosts()
     // Recalcule les liens sur le domaine courant (corrige aussi les brouillons
     // stockés avec un ancien domaine, sans avoir à les régénérer).
-    const normalized = posts.map((p) => ({ ...p, lien: normalizeLien(p.lien) }))
-    return NextResponse.json({ posts: normalized, intervalDays: INTERVAL_DAYS })
+    // `lien_publie` : le lien tel qu'il partira (domaine courant + UTM).
+    const normalized = posts.map((p) => ({ ...p, lien: normalizeLien(p.lien), lien_publie: lienDuPost(p) }))
+    return NextResponse.json({ posts: normalized, intervalDays: INTERVAL_DAYS, redaction: redactionDisponible() })
   } catch (err: any) {
     console.error('[api/admin/social] GET error:', err)
     return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })

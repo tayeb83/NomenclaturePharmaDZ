@@ -25,6 +25,12 @@ import { query, queryOne } from './db'
 import { getStats, getLastRetraits } from './queries'
 import type { Retrait } from './db-types'
 import type { IconKind } from './garde-ornaments'
+import {
+  appUrl, normalizeLien, lienTrace, composeMessageAvecLien, hashtagsPour, hashtagTheme,
+  type FbStats, type VarianteRedaction,
+} from './social-core'
+
+export { normalizeLien }
 
 export type Rubrique = 'classe' | 'algerie' | 'retrait' | 'nouveaute' | 'demande'
 
@@ -79,31 +85,15 @@ export type SocialPost = {
   dedup_key: string | null
   /** Absent tant que sql/22_social_visuel.sql n'est pas appliqué. */
   visuel?: PostVisual | null
+  /** Colonnes de sql/48_social_qualite.sql (absentes avant la migration). */
+  lien_commentaire?: boolean
+  variantes?: VarianteRedaction[] | null
+  fb_stats?: FbStats | null
+  fb_stats_at?: string | null
   created_at: string
   updated_at: string
 }
 
-function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net').replace(/\/$/, '')
-}
-
-/**
- * Reconstruit un lien absolu à partir du domaine courant (appUrl), quel que
- * soit le domaine — éventuellement obsolète — stocké en base. On ne conserve
- * que le chemin (+query) du lien enregistré. Rend le système robuste à tout
- * changement de domaine, y compris pour les brouillons déjà en file.
- */
-export function normalizeLien(lien: string | null | undefined): string | null {
-  if (!lien) return null
-  const base = appUrl()
-  try {
-    const u = new URL(lien)
-    return `${base}${u.pathname}${u.search}`
-  } catch {
-    const path = lien.startsWith('/') ? lien : `/${lien}`
-    return `${base}${path}`
-  }
-}
 
 /** Fragment SQL : un enregistrement est « fabriqué en Algérie » si son pays de
  *  fabrication contient « algerie » (insensible aux accents/casse). */
@@ -125,6 +115,46 @@ async function usedDedupKeys(rubrique?: Rubrique): Promise<Set<string>> {
   return new Set(rows.map((r) => r.dedup_key))
 }
 
+// ─── Exemples parlants ───────────────────────────────────────────────────────
+
+/**
+ * Les marques (ou laboratoires) d'une classe ATC les plus connues du public :
+ * d'abord les plus consultées sur le site (clics de recherche des 6 derniers
+ * mois), puis celles qui ont le plus de présentations. Sans la table d'analyse,
+ * seul le second critère s'applique. Avant, on prenait les 4 premières par
+ * ordre alphabétique, rarement les plus parlantes.
+ */
+async function exemplesPopulaires(
+  codeAtc: string,
+  opts: { champ: 'nom_marque' | 'labo'; algerieSeulement?: boolean; limite?: number }
+): Promise<string[]> {
+  const champ = opts.champ === 'labo' ? 'e.labo' : 'e.nom_marque'
+  const filtreAlgerie = opts.algerieSeulement ? `AND ${IS_ALGERIA_SQL}` : ''
+  const params = [codeAtc, opts.limite ?? 4]
+  const base = (avecClics: boolean) => `
+    SELECT INITCAP(LOWER(TRIM(${champ}))) AS nom
+    FROM enregistrements e
+    JOIN (SELECT DISTINCT dci FROM dci_atc_mapping WHERE code_atc LIKE $1 || '%') m
+      ON m.dci = UPPER(TRIM(e.dci))
+    ${avecClics ? `LEFT JOIN (
+      SELECT result_id, COUNT(*) AS n FROM search_click_events
+      WHERE result_source = 'enregistrement' AND created_at >= NOW() - INTERVAL '180 days'
+      GROUP BY result_id
+    ) c ON c.result_id = e.id` : ''}
+    WHERE ${champ} IS NOT NULL AND TRIM(${champ}) <> '' ${filtreAlgerie}
+    GROUP BY 1
+    ORDER BY ${avecClics ? 'COALESCE(SUM(c.n), 0) DESC,' : ''} COUNT(*) DESC, 1
+    LIMIT $2`
+  try {
+    const rows = await query<{ nom: string }>(base(true), params)
+    return rows.map((r) => r.nom)
+  } catch (err: any) {
+    if (err?.code !== '42P01') throw err // table d'analyse absente : critère simple
+    const rows = await query<{ nom: string }>(base(false), params)
+    return rows.map((r) => r.nom)
+  }
+}
+
 // ─── Rubrique 1 : classe thérapeutique ───────────────────────────────────────
 
 type AtcClassRow = {
@@ -133,7 +163,6 @@ type AtcClassRow = {
   nb_dci: number
   nb_produits: number
   nb_algerie: number
-  exemples: string[] | null
 }
 
 /**
@@ -152,9 +181,7 @@ export async function genClasseTherapeutique(): Promise<PostCandidate | null> {
       a.label_fr,
       COUNT(DISTINCT m.dci)::INT                                  AS nb_dci,
       COUNT(e.id)::INT                                            AS nb_produits,
-      COUNT(e.id) FILTER (WHERE ${IS_ALGERIA_SQL})::INT           AS nb_algerie,
-      (ARRAY_AGG(DISTINCT INITCAP(LOWER(e.nom_marque)))
-         FILTER (WHERE e.nom_marque IS NOT NULL))[1:4]            AS exemples
+      COUNT(e.id) FILTER (WHERE ${IS_ALGERIA_SQL})::INT           AS nb_algerie
     FROM atc_codes a
     JOIN dci_atc_mapping m ON m.code_atc LIKE a.code || '%'
     LEFT JOIN enregistrements e ON UPPER(TRIM(e.dci)) = m.dci
@@ -174,7 +201,7 @@ export async function genClasseTherapeutique(): Promise<PostCandidate | null> {
 
   const label = (c.label_fr || c.code).trim()
   const lien = `${appUrl()}/classes-therapeutiques/${c.code}`
-  const exemples = (c.exemples || []).filter(Boolean)
+  const exemples = await exemplesPopulaires(c.code, { champ: 'nom_marque' })
 
   // Accroche en question, puis la réponse chiffrée : on a envie de lire la suite.
   const lignes: string[] = []
@@ -192,7 +219,7 @@ export async function genClasseTherapeutique(): Promise<PostCandidate | null> {
   lignes.push('')
   lignes.push('🔎 La liste complète, avec laboratoires et détails :')
   lignes.push('')
-  lignes.push(hashtags('Médicaments', 'Algérie', 'Pharmacie', hashtagOf(label), 'DwaDZ'))
+  lignes.push(hashtagsPour('classe', hashtagTheme(label)))
 
   const stats = [
     { value: fmtNum(c.nb_produits), label: `médicament${plural(c.nb_produits)} enregistré${plural(c.nb_produits)}` },
@@ -236,9 +263,7 @@ export async function genFabriqueEnAlgerie(): Promise<PostCandidate | null> {
       a.label_fr,
       COUNT(DISTINCT m.dci)::INT                                  AS nb_dci,
       COUNT(e.id)::INT                                            AS nb_produits,
-      COUNT(e.id) FILTER (WHERE ${IS_ALGERIA_SQL})::INT           AS nb_algerie,
-      (ARRAY_AGG(DISTINCT INITCAP(LOWER(e.labo)))
-         FILTER (WHERE e.labo IS NOT NULL AND ${IS_ALGERIA_SQL}))[1:4] AS exemples
+      COUNT(e.id) FILTER (WHERE ${IS_ALGERIA_SQL})::INT           AS nb_algerie
     FROM atc_codes a
     JOIN dci_atc_mapping m ON m.code_atc LIKE a.code || '%'
     LEFT JOIN enregistrements e ON UPPER(TRIM(e.dci)) = m.dci
@@ -258,7 +283,7 @@ export async function genFabriqueEnAlgerie(): Promise<PostCandidate | null> {
 
   const label = (c.label_fr || c.code).trim()
   const lien = `${appUrl()}/classes-therapeutiques/${c.code}`
-  const labos = (c.exemples || []).filter(Boolean)
+  const labos = await exemplesPopulaires(c.code, { champ: 'labo', algerieSeulement: true })
   const part = c.nb_produits > 0 ? Math.round((c.nb_algerie / c.nb_produits) * 100) : 0
 
   const lignes: string[] = []
@@ -275,7 +300,7 @@ export async function genFabriqueEnAlgerie(): Promise<PostCandidate | null> {
   lignes.push('')
   lignes.push('🔎 Le détail des médicaments fabriqués localement :')
   lignes.push('')
-  lignes.push(hashtags('FabriquéEnAlgérie', 'MadeInAlgeria', 'Pharmacie', hashtagOf(label), 'DwaDZ'))
+  lignes.push(hashtagsPour('algerie', hashtagTheme(label)))
 
   const stats = [{ value: fmtNum(c.nb_algerie), label: `médicament${plural(c.nb_algerie)} produit${plural(c.nb_algerie)} localement` }]
   if (part) stats.push({ value: `${part}%`, label: "de l'offre de la classe" })
@@ -327,7 +352,7 @@ export async function genAlerteRetraits(): Promise<PostCandidate | null> {
   lignes.push('🔁 Pharmaciens, patients : vérifiez votre stock et partagez l\'info autour de vous.')
   lignes.push('👉 Tous les retraits recensés :')
   lignes.push('')
-  lignes.push(hashtags('Retrait', 'Pharmacovigilance', 'Algérie', 'Pharmacie', 'DwaDZ'))
+  lignes.push(hashtagsPour('retrait'))
 
   return {
     rubrique: 'retrait',
@@ -382,7 +407,7 @@ export async function genNouveautesChiffres(): Promise<PostCandidate | null> {
       '',
       '👀 Découvrez lesquels :',
       '',
-      hashtags('Nouveautés', 'Médicaments', 'Algérie', 'Pharmacie', 'DwaDZ'),
+      hashtagsPour('nouveaute'),
     ]
     return {
       rubrique: 'nouveaute',
@@ -417,7 +442,7 @@ export async function genNouveautesChiffres(): Promise<PostCandidate | null> {
       '',
       '🔎 Explorez toute la base :',
       '',
-      hashtags('Médicaments', 'Algérie', 'Pharmacie', 'Nomenclature', 'DwaDZ'),
+      hashtagsPour('nouveaute'),
     ]
     return {
       rubrique: 'nouveaute',
@@ -540,7 +565,7 @@ export async function lastScheduledDate(): Promise<Date | null> {
   return row?.scheduled_for ? new Date(row.scheduled_for) : null
 }
 
-export async function listPosts(limit = 60): Promise<SocialPost[]> {
+export async function listPosts(limit = 80): Promise<SocialPost[]> {
   return query<SocialPost>(
     `SELECT * FROM social_content_queue
      ORDER BY
@@ -555,17 +580,26 @@ export async function getPost(id: number): Promise<SocialPost | null> {
   return queryOne<SocialPost>(`SELECT * FROM social_content_queue WHERE id = $1`, [id])
 }
 
-export async function updatePost(
-  id: number,
-  fields: Partial<Pick<SocialPost, 'corps' | 'titre' | 'lien' | 'statut' | 'scheduled_for'>>
-): Promise<SocialPost | null> {
+/** Colonnes JSONB : sérialisées explicitement (node-pg transformerait un tableau en ARRAY). */
+const JSON_COLUMNS = new Set(['visuel', 'variantes', 'fb_stats'])
+
+export type PostEdits = Partial<Pick<SocialPost,
+  'corps' | 'titre' | 'lien' | 'statut' | 'scheduled_for' | 'visuel' | 'lien_commentaire' | 'variantes' | 'dedup_key'
+>>
+
+export async function updatePost(id: number, fields: PostEdits): Promise<SocialPost | null> {
   const sets: string[] = []
   const values: any[] = []
   let i = 1
   for (const [key, val] of Object.entries(fields)) {
     if (val === undefined) continue
-    sets.push(`${key} = $${i++}`)
-    values.push(val)
+    if (JSON_COLUMNS.has(key)) {
+      sets.push(`${key} = $${i++}::jsonb`)
+      values.push(val === null ? null : JSON.stringify(val))
+    } else {
+      sets.push(`${key} = $${i++}`)
+      values.push(val)
+    }
   }
   if (!sets.length) return getPost(id)
   sets.push(`updated_at = NOW()`)
@@ -573,6 +607,44 @@ export async function updatePost(
   return queryOne<SocialPost>(
     `UPDATE social_content_queue SET ${sets.join(', ')} WHERE id = $${i} RETURNING *`,
     values
+  )
+}
+
+/**
+ * Remplace le sujet d'un brouillon par un autre de la même rubrique (le sujet
+ * actuel, déjà en file, est exclu par la déduplication). Retourne null s'il
+ * n'y a plus rien de neuf à proposer dans cette rubrique.
+ */
+export async function regenererBrouillon(post: SocialPost): Promise<SocialPost | null> {
+  if (post.rubrique === 'demande') return null
+  const candidate = await generateForRubrique(post.rubrique)
+  if (!candidate) return null
+  return updatePost(post.id, {
+    titre: candidate.titre,
+    corps: candidate.corps,
+    lien: candidate.lien,
+    dedup_key: candidate.dedupKey,
+    visuel: candidate.visuel ?? null,
+    variantes: null,
+  })
+}
+
+/** Posts publiés récemment, à relever sur Facebook (les moins récemment relevés d'abord). */
+export async function postsARelever(jours = 30, limite = 15): Promise<SocialPost[]> {
+  return query<SocialPost>(
+    `SELECT * FROM social_content_queue
+     WHERE statut = 'publie' AND fb_post_id IS NOT NULL AND fb_post_id <> ''
+       AND published_at >= NOW() - ($1 || ' days')::interval
+     ORDER BY fb_stats_at ASC NULLS FIRST, published_at DESC
+     LIMIT $2`,
+    [String(jours), limite]
+  )
+}
+
+export async function saveStats(id: number, stats: FbStats): Promise<void> {
+  await query(
+    `UPDATE social_content_queue SET fb_stats = $2::jsonb, fb_stats_at = NOW() WHERE id = $1`,
+    [id, JSON.stringify(stats)]
   )
 }
 
@@ -610,15 +682,22 @@ export async function markError(id: number, error: string): Promise<void> {
 }
 
 /**
- * Compose le message final Facebook : corps + lien recalculé sur le domaine
- * courant. Si le corps se termine par un paragraphe de hashtags, le lien se
- * place avant lui (appel à l'action → lien → hashtags).
+ * Message final Facebook : corps + lien tracé (UTM) sur le domaine courant,
+ * placé avant les hashtags. En mode « lien en premier commentaire », la
+ * légende part sans lien (voir lib/social-publish.ts).
  */
-export function composeMessage(post: Pick<SocialPost, 'corps' | 'lien'>): string {
-  const lien = normalizeLien(post.lien)
-  if (!lien) return post.corps
-  const m = post.corps.match(/^([\s\S]*?)\n\n((?:#\S+\s*)+)$/)
-  return m ? `${m[1]}\n${lien}\n\n${m[2].trim()}` : `${post.corps}\n${lien}`
+export function composeMessage(
+  post: Pick<SocialPost, 'corps' | 'lien'> & Partial<Pick<SocialPost, 'id' | 'rubrique' | 'lien_commentaire'>>
+): string {
+  if (post.lien_commentaire) return post.corps
+  return composeMessageAvecLien(post.corps, lienDuPost(post))
+}
+
+/** Lien publié pour un post : domaine courant + paramètres UTM. */
+export function lienDuPost(
+  post: Pick<SocialPost, 'lien'> & Partial<Pick<SocialPost, 'id' | 'rubrique'>>
+): string | null {
+  return lienTrace(post.lien, { rubrique: post.rubrique, postId: post.id ?? null })
 }
 
 // ─── Utilitaires de formatage ────────────────────────────────────────────────
@@ -630,20 +709,6 @@ function plural(n: number, suffix = 's'): string {
 /** 12 345 → « 12 345 » (espace insécable : présent dans les polices des visuels). */
 function fmtNum(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')
-}
-
-/** « Antidépresseurs et normothymiques » → « #AntidépresseursEtNormothymiques » */
-function hashtagOf(label: string): string {
-  return label
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
-    .map(capitalize)
-    .join('')
-    .slice(0, 30)
-}
-
-function hashtags(...tags: string[]): string {
-  return tags.filter(Boolean).map((t) => `#${t}`).join(' ')
 }
 
 function capitalize(s: string): string {
