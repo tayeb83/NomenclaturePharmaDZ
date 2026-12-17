@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
-import { publishPostToFacebook } from '@/lib/social-publish'
+import { publishPostToFacebook, refreshPostStats } from '@/lib/social-publish'
 import {
   getNextDuePost,
   markPublished,
@@ -25,6 +25,7 @@ function isValidBearerToken(authorizationHeader: string | null, expectedToken: s
  *     post approuvé est dû (de fait tous les 2-3 jours selon l'espacement) ;
  *   - flux « demandes » : un post par jour tant que des demandes sont actives.
  * Les brouillons non validés ne sont jamais publiés.
+ * Relève ensuite les statistiques des posts publiés ces 30 derniers jours.
  */
 export async function GET(request: NextRequest) {
   if (!isValidBearerToken(request.headers.get('authorization'), process.env.CRON_SECRET)) {
@@ -55,9 +56,17 @@ export async function GET(request: NextRequest) {
       results.push({ flux, published: true, id: post.id, titre: post.titre, fbPostId: res.postId })
     }
 
+    // Statistiques : sans incidence sur le statut de la réponse.
+    let stats: { updated: number; errors: string[] } | { error: string }
+    try {
+      stats = await refreshPostStats(10)
+    } catch (err: any) {
+      stats = { error: err?.message || String(err) }
+    }
+
     // Réponse historique conservée : { published, ... } du flux thématique, plus le détail par flux.
     const [themes] = results
-    return NextResponse.json({ ...themes, results }, { status: failed ? 502 : 200 })
+    return NextResponse.json({ ...themes, results, stats }, { status: failed ? 502 : 200 })
   } catch (err: any) {
     console.error('[api/cron/social-publish] error:', err)
     return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 })

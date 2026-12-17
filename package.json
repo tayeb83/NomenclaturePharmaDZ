@@ -28,9 +28,11 @@
     "test:sms": "node --test --test-concurrency=1 \"tests/sms/*.test.ts\" && python3 scripts/import_sms_substances.py --self-test",
     "test:icones": "node lib/dwadz-icons/test_parity.js",
     "sync:app": "node scripts/sync-app-pwa.mjs ../dwadz-mobile",
-    "test:garde": "node --test --test-concurrency=1 \"tests/garde/*.test.ts\""
+    "test:garde": "node --test --test-concurrency=1 \"tests/garde/*.test.ts\"",
+    "test:social": "node --test --test-concurrency=1 \"tests/social/*.test.ts\""
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@vercel/blob": "^2.8.2",
     "axios": "^1.7.2",
     "clsx": "^2.1.1",

@@ -433,6 +433,67 @@ export async function postFacebookPhoto(image: Buffer, caption: string): Promise
 }
 
 /**
+ * Ajoute un commentaire de la Page sous une publication (ex. le lien, en
+ * « premier commentaire », pour garder la légende de la photo épurée).
+ */
+export async function postFacebookComment(objectId: string, message: string): Promise<{ success: boolean; id?: string; error?: string }> {
+  const { token, error: tokenError } = await resolvePageAccessToken()
+  if (!token) return { success: false, error: tokenError || 'Facebook credentials manquants' }
+  try {
+    const res = await axios.post(`${FACEBOOK_GRAPH_BASE}/${objectId}/comments`, { message, access_token: token }, { timeout: 15000 })
+    return { success: true, id: res.data?.id }
+  } catch (err: any) {
+    return { success: false, error: describeGraphError(err) }
+  }
+}
+
+/**
+ * Statistiques d'une publication de la Page : réactions, commentaires et
+ * partages (toujours disponibles), plus portée et clics quand les insights
+ * répondent (permission read_insights ; Meta renomme régulièrement ces
+ * métriques, on ignore celles qui n'existent plus).
+ */
+export async function fetchFacebookPostStats(postId: string): Promise<{
+  stats?: { reactions?: number; commentaires?: number; partages?: number; portee?: number; clics?: number }
+  error?: string
+}> {
+  const { token, error: tokenError } = await resolvePageAccessToken()
+  if (!token) return { error: tokenError || 'Facebook credentials manquants' }
+
+  let stats: { reactions?: number; commentaires?: number; partages?: number; portee?: number; clics?: number }
+  try {
+    const res = await axios.get(`${FACEBOOK_GRAPH_BASE}/${postId}`, {
+      params: {
+        fields: 'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares',
+        access_token: token,
+      },
+      timeout: 10000,
+    })
+    stats = {
+      reactions: res.data?.reactions?.summary?.total_count ?? 0,
+      commentaires: res.data?.comments?.summary?.total_count ?? 0,
+      partages: res.data?.shares?.count ?? 0,
+    }
+  } catch (err: any) {
+    return { error: describeGraphError(err) }
+  }
+
+  for (const [metric, key] of [['post_impressions_unique', 'portee'], ['post_clicks', 'clics']] as const) {
+    try {
+      const res = await axios.get(`${FACEBOOK_GRAPH_BASE}/${postId}/insights`, {
+        params: { metric, access_token: token },
+        timeout: 10000,
+      })
+      const value = res.data?.data?.[0]?.values?.[0]?.value
+      if (typeof value === 'number') stats[key] = value
+    } catch {
+      // Métrique indisponible (permission ou métrique retirée) : on s'en passe.
+    }
+  }
+  return { stats }
+}
+
+/**
  * Publie une vidéo sur la Page : Facebook télécharge lui-même le fichier à l'adresse `fileUrl`
  * (https public, MP4). Le traitement de la vidéo est asynchrone côté Facebook.
  * Nécessite le jeton de Page existant avec la permission de publier (pages_manage_posts).
