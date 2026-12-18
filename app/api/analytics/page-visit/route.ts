@@ -44,7 +44,10 @@ export async function POST(request: NextRequest) {
     })
 
     return NextResponse.json({ success: true })
-  } catch {
+  } catch (err) {
+    // Une page vue perdue ici manque dans l'audience : on la signale dans les
+    // journaux (Vercel) pour pouvoir mesurer ces pertes.
+    console.error('[page-visit] page vue non enregistrée :', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
   }
 }

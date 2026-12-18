@@ -99,6 +99,17 @@ export type AnalyticsDashboard = {
     topQueries: Array<{ search_query: string; clicks: number }>
     topResults: Array<{ result_source: string; result_id: number; result_name: string; result_dci: string; clicks: number }>
   }
+  /**
+   * Contrôle croisé avec les « Pages vues » d'AdSense, qui compte chaque page
+   * chargée avec le code d'annonces, y compris l'appli /app ouverte dans un
+   * navigateur (PWA). Les versions Android natives n'affichent pas AdSense.
+   */
+  adsenseComparable: {
+    site: number
+    /** Ouvertures de l'appli /app dans un navigateur (PWA), seules à afficher AdSense. */
+    appWeb: number
+    total: number
+  }
   app: {
     daily: Array<{ day: string; events: number; users: number }>
     actions: Array<{ page_path: string; n: number }>
@@ -192,7 +203,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
   const [
     pvTotals, sessTotals, daily, heatmap, topPages, entryPages, sections, languages,
     sources, devices, browsers, os, countries, wilayas, realtime, recent, searchTotals,
-    topQueries, topResults, appDaily, appActions, appOrigins, appFiches, topApis,
+    topQueries, topResults, appDaily, appActions, appOrigins, appFiches, topApis, appWebOpens,
   ] = await Promise.all([
     // Pages vues + visiteurs (somme des visiteurs uniques de chaque jour)
     visits(() => query<{ cur: boolean; pageviews: number; visitors: number }>(`
@@ -350,6 +361,11 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
       SELECT api_path, method, COUNT(*)::int AS calls FROM api_exec_events
       WHERE created_at >= ${CUR_START}
       GROUP BY api_path, method ORDER BY calls DESC, api_path LIMIT 20`, p), []) : Promise.resolve([]),
+
+    // Ouvertures de l'appli /app dans un navigateur : AdSense y est affiché.
+    visits(() => query<{ n: number }>(`
+      SELECT COUNT(*)::int AS n FROM page_visit_events
+      WHERE created_at >= ${CUR_START} AND page_path = '/app/ouverture' AND referrer LIKE 'pwa-%'`, p), []),
   ])
 
   const [meta, hourly] = await Promise.all([
@@ -378,6 +394,9 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
     return toTotals({ ...(b ?? {}), pageviews: a?.pageviews ?? 0, visitors: a?.visitors ?? 0 })
   }
 
+  const totals = totalsFor(true)
+  const appWeb = appWebOpens[0]?.n ?? 0
+
   return {
     days,
     enriched: E,
@@ -385,7 +404,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
     periodStart: iso(meta[0]?.period_start) ?? new Date().toISOString(),
     hourly,
     generatedAt: new Date().toISOString(),
-    totals: totalsFor(true),
+    totals,
     previous: totalsFor(false),
     daily: daily.map(r => ({ ...r, bounceRate: r.bounceRate === null ? null : Number(r.bounceRate) })),
     heatmap,
@@ -410,6 +429,7 @@ export async function getAnalyticsDashboard(daysParam: number): Promise<Analytic
       topQueries,
       topResults,
     },
+    adsenseComparable: { site: totals.pageviews, appWeb, total: totals.pageviews + appWeb },
     app: { daily: appDaily, actions: appActions, origins: appOrigins, topFiches: appFiches },
     topApis,
   }

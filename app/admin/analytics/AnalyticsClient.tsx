@@ -232,6 +232,13 @@ export default function AnalyticsClient({ initialDays }: { initialDays: number }
               Chaque chiffre est compté sur le site public seulement (hors appli /app et hors administration), de minuit à maintenant en heure d’Alger.
               Variations calculées par rapport {data.days === 1 ? 'à hier à la même heure' : `aux ${data.days} jours précédents, arrêtés à la même heure`}. {data.hourly ? '' : 'Les barres claires signalent le week-end (vendredi, samedi).'}
             </p>
+            <p className="an-note">
+              <b>Comparaison avec AdSense :</b> {fmt(data.adsenseComparable.site)} pages du site
+              {' + '}{fmt(data.adsenseComparable.appWeb)} ouvertures de l’appli /app dans un navigateur
+              {' = '}<b>{fmt(data.adsenseComparable.total)}</b> pages chargées avec le code AdSense.
+              L’appli Android (Play et APK) n’affiche pas AdSense. Écarts restants possibles : fuseau horaire du compte AdSense
+              (souvent heure du Pacifique), autres sites du compte, robots que nous écartons, suivi bloqué côté navigateur.
+            </p>
           </div>
 
           <DailyTable rows={data.daily} enriched={E} />

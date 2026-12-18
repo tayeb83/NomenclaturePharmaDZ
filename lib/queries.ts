@@ -1027,7 +1027,10 @@ export type TopApiExec = {
 }
 
 export async function recordPageVisit(event: PageVisitEventInput) {
-  if (!await hasTable('page_visit_events')) return
+  if (!await hasTable('page_visit_events')) {
+    console.error('[page-visit] table page_visit_events absente : page vue ignorée')
+    return
+  }
 
   if (await hasColumn('page_visit_events', 'visitor_hash')) {
     const withWilaya = await hasColumn('page_visit_events', 'wilaya')
