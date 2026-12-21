@@ -512,14 +512,17 @@ export function GardeCommuneClient({
             <div className="alert-banner info">{t.none(communeName)}</div>
           )}
 
-          {/* Pub après les deux premières pharmacies : le visiteur a déjà sa
+          {/* Pub après les quatre premières pharmacies, écartée des boutons
+              « Appeler » (30 px, filets et mention « Publicité », voir
+              globals.css) pour éviter les clics par erreur sur téléphone.
+              Pub après les deux premières pharmacies : le visiteur a déjà sa
               réponse, et l'emplacement est vu (celui du bas de page ne l'était
               presque jamais). Une seconde suit six pharmacies plus loin dans
               les longues listes. Une grille par segment plutôt qu'un index
               dans le map : l'emplacement ne se remonte pas quand le tri change. */}
           {decouperPourPubs(sortedSchedule, 4, 10, 1).map((segment, k) => (
             <Fragment key={`segment-${k}`}>
-              {k > 0 && <AdInContent placement="list" style={{ margin: '14px auto' }} />}
+              {k > 0 && <AdInContent placement="list" style={{ margin: '30px auto' }} />}
               <div style={{ display: 'grid', gap: 10 }}>
                 {segment.items.map(renderShift)}
               </div>
