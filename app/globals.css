@@ -1704,3 +1704,23 @@ a.home-bar-row:hover .home-bar-name { color: var(--blue); text-decoration: under
   .gx-actions, .gx-tabs, .gx-map, .gx-side, .gx-cta, .site-nav, footer, ins { display: none !important; }
   .gx-card { break-inside: avoid; }
 }
+
+/* ─── PUBLICITÉS ─────────────────────────────────────────── */
+/* Bloc non rempli par AdSense (fréquent en Algérie) : on le retire avec ses
+   marges au lieu de laisser un trou de 100 px dans la page. */
+ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
+[data-pub]:has(ins.adsbygoogle[data-ad-status="unfilled"]) { display: none !important; }
+/* Mention « Publicité » : seulement au-dessus d'une annonce réellement
+   affichée, pour qu'on ne la confonde jamais avec une information médicale. */
+[data-pub]:has(ins.adsbygoogle[data-ad-status="filled"])::before {
+  content: 'Publicité'; display: block; margin-bottom: 4px;
+  font-size: 11px; line-height: 1.2; letter-spacing: .04em;
+  color: var(--slate-500); text-align: center;
+}
+html[lang="ar"] [data-pub]:has(ins.adsbygoogle[data-ad-status="filled"])::before { content: 'إعلان'; letter-spacing: 0; }
+/* Annonce au milieu d'une liste (gardes, résultats) : séparée des cartes et
+   de leurs boutons par des filets, contre les clics par erreur. */
+[data-pub="list"]:has(ins.adsbygoogle[data-ad-status="filled"]) {
+  padding: 10px 0; border-top: 1px solid var(--slate-200); border-bottom: 1px solid var(--slate-200);
+}
+@media print { [data-pub] { display: none !important; } }

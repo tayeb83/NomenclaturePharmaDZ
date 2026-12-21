@@ -171,7 +171,7 @@ export function AdBanner({ slot, placement, format = 'auto', responsive = true, 
  */
 export function AdHorizontal({ slot }: { slot?: string }) {
   return (
-    <div style={{ margin: '24px 0', overflow: 'hidden' }}>
+    <div data-pub="horizontal" style={{ margin: '24px 0', overflow: 'hidden' }}>
       <AdBanner slot={slot} format="horizontal" responsive style={{ minHeight: 90 }} />
     </div>
   )
@@ -182,7 +182,7 @@ export function AdHorizontal({ slot }: { slot?: string }) {
  */
 export function AdRectangle({ slot }: { slot?: string }) {
   return (
-    <div style={{ margin: '16px 0' }}>
+    <div data-pub="rectangle" style={{ margin: '16px 0' }}>
       <AdBanner slot={slot} format="rectangle" style={{ minHeight: 250, minWidth: 300 }} />
     </div>
   )
