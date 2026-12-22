@@ -318,7 +318,7 @@ before(async () => {
   if (!URL_DB) return
   process.env.DATABASE_URL = URL_DB
   pool = new pg.Pool({ connectionString: URL_DB })
-  for (const f of ['26_rcp_anpp.sql', '27_rcp_faits.sql', '43_rcp_reference.sql', '44_rcp_carte.sql', '49_rcp_indications.sql']) {
+  for (const f of ['26_rcp_anpp.sql', '27_rcp_faits.sql', '43_rcp_reference.sql', '44_rcp_carte.sql', '49_rcp_indications.sql', '50_cim11.sql']) {
     await pool.query(readFileSync(new URL(`../../sql/${f}`, import.meta.url), 'utf8'))
   }
   // sous-ensemble compatible de sql/01 si la base de test ne l'a pas

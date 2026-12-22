@@ -6,11 +6,13 @@ import {
   AdminError, addFait, appliquerTraductionsAr, createReference, getRattachement, idFait, importFaitsIa, searchMedicaments, setRattachement, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
   searchDcis, setDocumentFlags, setLaboratoireFlags, setLiensReference, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
+import { ajouterCode, changerRelation, chercherCim11, listCodes, retirerCode, validerCode } from '@/lib/cim11-admin'
 
 const unauthorized = () => NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
 
 /**
  * Sans paramètre : interrupteurs et liste des RCP. Avec ?rcp=<uuid> : les faits d'un RCP.
+ * ?cim11=<texte ou code> : recherche dans la CIM-11.
  * ?dcis=<texte> : substances de la nomenclature ; ?fiches=DCI1|DCI2 : leurs fiches (RCP de référence).
  */
 export async function GET(request: NextRequest) {
@@ -22,8 +24,13 @@ export async function GET(request: NextRequest) {
     const rcp = params.get('rcp')
     if (rcp) {
       if (!isUuid(rcp)) return NextResponse.json({ error: 'Identifiant invalide' }, { status: 400 })
-      return NextResponse.json({ faits: tables.faits ? await listFaits(rcp, tables.reference, tables.carte) : [] })
+      const [faits, codes] = await Promise.all([
+        tables.faits ? listFaits(rcp, tables.reference, tables.carte) : [],
+        tables.faits && tables.cim11 ? listCodes(rcp) : [],
+      ])
+      return NextResponse.json({ faits, codes })
     }
+    if (params.has('cim11')) return NextResponse.json({ resultats: tables.cim11 ? await chercherCim11(params.get('cim11') ?? '') : [] })
     if (params.has('dcis')) return NextResponse.json({ dcis: await searchDcis(params.get('dcis') ?? '') })
     if (params.has('medicaments')) return NextResponse.json({ medicaments: await searchMedicaments(params.get('medicaments') ?? '') })
     const ratt = params.get('rattachement')
@@ -45,7 +52,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions (corps JSON { action, … }) : reglage, fait, publier_brouillons,
- * document, laboratoire, actualiser, creer_reference, liens_reference, ajouter_fait, importer_ia, faits_masse, rattachement, traduire_ar. Chaque écriture vide le cache des fiches.
+ * document, laboratoire, actualiser, creer_reference, liens_reference, ajouter_fait, importer_ia, faits_masse, rattachement, traduire_ar, code (CIM-11). Chaque écriture vide le cache des fiches.
  */
 export async function POST(request: NextRequest) {
   if (!checkAdminAuth(request)) return unauthorized()
@@ -67,6 +74,17 @@ export async function POST(request: NextRequest) {
         const id = idFait(body.id)
         if (id === null) throw new AdminError('Identifiant invalide.')
         await updateFait(id, { libelle: body.libelle, status: body.status, reviewed_by: body.reviewed_by, feu: body.feu, portee: body.portee, libelle_ar: body.libelle_ar, epingle: body.epingle })
+        break
+      }
+      case 'code': {
+        const id = idFait(body.id)
+        if (id === null) throw new AdminError('Identifiant invalide.')
+        if (!(await tablesState()).cim11) throw new AdminError('Appliquez d\'abord sql/50_cim11.sql, puis scripts/import_cim11.py.')
+        if (body.op === 'ajouter') await ajouterCode(id, body.code, body.relation)
+        else if (body.op === 'relation') await changerRelation(id, body.code, body.relation)
+        else if (body.op === 'valider') await validerCode(id, body.code, body.valide, body.reviewed_by)
+        else if (body.op === 'retirer') await retirerCode(id, body.code)
+        else throw new AdminError('Opération inconnue.')
         break
       }
       case 'rattachement':

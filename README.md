@@ -1013,6 +1013,17 @@ entière, elle ne s'affiche donc que si l'admin choisit la portée `substance`. 
 psql "$DATABASE_URL" -f sql/49_rcp_indications.sql
 ```
 
+**Codes CIM-11** (`sql/50_cim11.sql`) : dans `/admin/rcp`, chaque indication ou contre-indication peut recevoir un ou
+plusieurs codes, avec une relation (≡ exacte, ⊃ plus large, ≈ proche). Un code proposé reste dans l'admin ; il ne s'affiche
+sur la fiche qu'une fois validé avec un nom. Corriger le libellé d'un fait remet ses codes à valider. Titres fr et ar de l'OMS,
+non modifiés (CC BY-ND 3.0 IGO). La CIM-10 (table de passage de l'OMS) n'est visible que dans l'admin.
+
+```bash
+psql "$DATABASE_URL" -f sql/50_cim11.sql
+pip install psycopg2-binary
+DATABASE_URL=... python scripts/import_cim11.py --apply   # télécharge et importe la version 2026-01
+```
+
 ## Navigation par classe thérapeutique (ATC)
 
 Pages `/classes-therapeutiques` (les 14 groupes anatomiques) et `/classes-therapeutiques/[code]` (drill-down niveau 1 → 5, avec fil d'Ariane, sous-classes et DCI de la nomenclature mappées). Les codes ATC des fiches médicaments sont cliquables vers ces pages.

@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { pickLang, type Lang } from '@/lib/i18n'
+import { RELATION_SIGNE, lienCim11, type CodeCim11, type Relation } from '@/lib/cim11'
 import { DeplierImpression } from '@/components/ui/DeplierImpression'
 import {
   RCP_PORTAL_URL, bilanFrequences, feuDe, feuxDe, libelleDe, lignesEssentiel, pdfPageUrl, precisionDe, sansDoublons,
@@ -243,6 +244,51 @@ function Posologie({ doses, rein, pdfUrl, lang }: { doses: RcpFait[]; rein: RcpF
   )
 }
 
+const RELATION_TITRE: Record<Relation, { fr: string; ar: string }> = {
+  exact: { fr: 'même notion', ar: 'المفهوم نفسه' },
+  large: { fr: 'code plus large que le RCP', ar: 'رمز أوسع من نص RCP' },
+  proche: { fr: 'code voisin', ar: 'رمز قريب' },
+}
+
+/**
+ * Codes CIM-11 validés, repliés : utiles aux professionnels, discrets pour les patients.
+ * Licence OMS (CC BY-ND 3.0 IGO) : code, titre et URI affichés, source citée, titres inchangés.
+ */
+function CodesCim11({ faits, lang }: { faits: RcpFait[]; lang: Lang }) {
+  const codes = new Map<string, CodeCim11>()
+  for (const f of faits) for (const c of f.codes ?? []) codes.set(`${c.code}|${c.relation}`, c)
+  if (!codes.size) return null
+  const liste = [...codes.values()]
+  return (
+    <details>
+      <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: BRASS }}>
+        {pickLang(lang, { fr: `Codes CIM-11 (${liste.length})`, ar: `رموز ICD-11 (${liste.length})` })}
+      </summary>
+      <ul style={{ margin: '6px 0', padding: 0, listStyle: 'none', display: 'grid', gap: 7, fontSize: 13.5, lineHeight: 1.45 }}>
+        {liste.map(c => {
+          const page = lienCim11(c.uri, c.version)
+          const code = <bdi style={{ font: '700 12.5px var(--font-mono, ui-monospace, monospace)' }}>{c.code}</bdi>
+          return (
+            <li key={`${c.code}|${c.relation}`}>
+              <span aria-hidden="true">{RELATION_SIGNE[c.relation]} </span>
+              {page ? <a href={page} target="_blank" rel="noopener noreferrer" style={{ color: BLUE }}>{code}</a> : code}{' '}
+              <bdi>{(lang === 'ar' && c.titre_ar) || c.titre_fr}</bdi>{' '}
+              <span style={small}>({RELATION_TITRE[c.relation][lang]})</span>
+              <bdi dir="ltr" style={{ display: 'block', fontSize: 11, color: '#64748b', overflowWrap: 'anywhere' }}>{c.uri}</bdi>
+            </li>
+          )
+        })}
+      </ul>
+      <span style={{ fontSize: 11.5, color: '#5b6577' }}>
+        {pickLang(lang, {
+          fr: `Source des codes et titres : CIM-11 MMS, Organisation mondiale de la Santé, version ${liste[0].version}, licence CC BY-ND 3.0 IGO. Le choix des codes est fait par DwaDZ, pas par l'OMS ni par l'ANPP.`,
+          ar: `مصدر الرموز والعناوين: ICD-11 MMS، منظمة الصحة العالمية، إصدار ${liste[0].version}، رخصة CC BY-ND 3.0 IGO. اختيار الرموز من DwaDZ وليس من المنظمة ولا من ANPP.`,
+        })}
+      </span>
+    </details>
+  )
+}
+
 /**
  * Indications (4.1) : toujours visibles, en tête de carte. Au-delà de 5, repli (déplié à l'impression).
  * La population n'est montrée que si le RCP la précise.
@@ -275,6 +321,7 @@ function Indications({ faits, pdfUrl, lang }: { faits: RcpFait[]; pdfUrl: string
       <span style={{ fontSize: 12, color: '#5b6577' }}>
         {pickLang(lang, { fr: 'Selon le RCP. Ce n\'est pas un conseil de prise : demandez à votre médecin ou pharmacien.', ar: 'حسب RCP. ليست نصيحة بتناول الدواء: استشر الطبيب أو الصيدلي.' })}
       </span>
+      <CodesCim11 faits={faits} lang={lang} />
     </div>
   )
 }
@@ -439,6 +486,7 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
           {ci.length > 0 && (
             <Section accent={RED} titre={pickLang(lang, { fr: 'Contre-indications', ar: 'موانع الاستعمال' })} resume={String(ci.length)}>
               <div><EnLigne faits={ci} pdfUrl={pdf} lang={lang} /></div>
+              <CodesCim11 faits={ci} lang={lang} />
             </Section>
           )}
           {inter.length > 0 && (
