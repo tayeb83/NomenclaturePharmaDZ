@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { getDir, isLang, type Lang } from '@/lib/i18n'
+import { langueDuChemin, getDir, isLang, type Lang } from '@/lib/i18n'
 
 type LanguageContextValue = {
   lang: Lang
@@ -50,7 +50,7 @@ export function LanguageProvider({ children, initialLang = 'fr' }: { children: R
   const router = useRouter()
   // Les URLs /ar/* ont une langue fixée par le chemin (indexation séparée) —
   // le cookie/localStorage du toggle FR/AR ne doit pas l'écraser au montage.
-  const routeLang: Lang | null = pathname.startsWith('/ar') ? 'ar' : null
+  const routeLang = langueDuChemin(pathname)
   const [lang, setLangState] = useState<Lang>(routeLang || initialLang)
 
   useEffect(() => {

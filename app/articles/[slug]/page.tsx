@@ -41,7 +41,7 @@ export async function generateMetadata(
 
   const canonical = `${APP_URL}/articles/${article.slug}`
   // visuel de partage 1200×630 propre à l'article (voir lib/article-share-image.tsx)
-  const shareImage = `${APP_URL}/partage/article/${article.slug}`
+  const shareImage = article.visuelPartage ? `${APP_URL}${article.visuelPartage}` : `${APP_URL}/partage/article/${article.slug}`
   return {
     title: `${article.seoTitle || article.title}`,
     ...(brouillon ? { robots: { index: false, follow: false } } : {}),

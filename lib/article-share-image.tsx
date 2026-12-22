@@ -10,7 +10,7 @@ import path from 'node:path'
 import { CASBAH, bandUri, ornamentRuleUri, starUri } from '@/lib/garde-ornaments'
 import { imageChrome } from '@/lib/garde-social'
 import type { Article } from '@/lib/articles'
-import { lignes } from '@/lib/texte-lignes'
+import { lignes, morceaux } from '@/lib/texte-lignes'
 
 const W = 1200
 const H = 630
@@ -46,8 +46,11 @@ async function charger(image: string | undefined, imageUrl?: string): Promise<st
 export async function buildArticleShareImage(a: Pick<Article, 'title' | 'subtitle' | 'lang' | 'tags' | 'image' | 'imageUrl'>) {
   const chrome = await imageChrome(a.lang)
   const { ar, fonts, logo, rowDir, displayFamily, appHost } = chrome
-  // satori écarte trop les mots arabes : l'espace insécable garde le texte en un seul segment
-  const nb = (s: string) => (ar ? s.replace(/ /g, ' ') : s)
+  // arabe : morceaux d'une seule écriture, posés de droite à gauche (voir lib/texte-lignes.ts) ; nb = espaces insécables (\u00a0)
+  const nb = (s: string) => (ar ? s.replace(/ /g, '\u00a0') : s)
+  const ligneAr = (l: string, taille: number) => morceaux(l).map((m, i) => (
+    <div key={i} style={{ display: 'flex', ...(i > 0 ? { marginRight: Math.round(taille * 0.26) } : {}) }}>{m}</div>
+  ))
   const vignette = await charger(a.image, a.imageUrl)
 
   const titre = coupe(a.title, 118)
@@ -90,7 +93,7 @@ export async function buildArticleShareImage(a: Pick<Article, 'title' | 'subtitl
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                   {lignes(titre, Math.floor((vignette ? 600 : 1000) / (taille * 0.52)), 4).map((l, i) => (
                     // Amiri n'a pas l'arabe ici (latin seul) : son espace élargit les mots ; Tajawal, lui, les garde serrés
-                    <div key={i} style={{ display: 'flex', fontFamily: chrome.fontFamily, fontSize: taille, lineHeight: 1.25, fontWeight: 700, color: '#fff7e0' }}>{nb(l)}</div>
+                    <div key={i} style={{ display: 'flex', flexDirection: 'row-reverse', fontFamily: chrome.fontFamily, fontSize: taille, lineHeight: 1.25, fontWeight: 700, color: '#fff7e0' }}>{ligneAr(l, taille)}</div>
                   ))}
                 </div>
               ) : (
@@ -100,8 +103,8 @@ export async function buildArticleShareImage(a: Pick<Article, 'title' | 'subtitl
               )}
               {sous && (ar ? (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', marginTop: 14 }}>
-                  {lignes(sous, vignette ? 44 : 75, 2).map((l, i) => (
-                    <div key={i} style={{ display: 'flex', fontSize: vignette ? 26 : 30, lineHeight: 1.35, color: '#dbe5f5' }}>{nb(l)}</div>
+                  {lignes(sous, vignette ? 40 : 58, 3).map((l, i) => (
+                    <div key={i} style={{ display: 'flex', flexDirection: 'row-reverse', fontSize: vignette ? 26 : 30, lineHeight: 1.35, color: '#dbe5f5' }}>{ligneAr(l, 30)}</div>
                   ))}
                 </div>
               ) : (

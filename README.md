@@ -233,7 +233,11 @@ Tests : `npm run test:demandes`.
 - Image de couverture : envoi (`BLOB_READ_WRITE_TOKEN`) ou adresse https. Tests : `npm run test:articles`.
 - Mise en route : `psql "$DATABASE_URL" -f sql/41_articles_admin.sql`.
 
+- **Article d'explication** : `lib/articles-cim11.ts` (FR + AR, indications du RCP et codes CIM-11). Visuels dans `public/articles/cim11/`.
+- Langue d'une page : `langueDuChemin` (`lib/i18n.ts`) ; un article arabe a un slug terminé par `-ar`.
+
 ### 📰 Partage d'un article
+- `visuelPartage` (facultatif) : PNG 1200×630 déjà prêt sous `/public`, servi en `og:image` à la place du visuel calculé.
 - Barre de partage en bas de chaque article (`components/drug/ShareBar.tsx`, `lib/article-share.ts`) : Facebook, X, WhatsApp, copier le lien, **copier le texte**,
   partage natif du téléphone, et « Suivre la page » (Facebook). Les hashtags viennent de `#DwaDZ #Pharmacie #Algérie` (`#DwaDZ #صيدلة #الجزائر` en arabe)
   puis des étiquettes de l'article, 6 au plus.
