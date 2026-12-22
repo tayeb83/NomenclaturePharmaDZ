@@ -17,7 +17,7 @@ const GRAVITE_LABEL: Record<string, string> = {
   a_prendre_en_compte: 'à prendre en compte', non_precisee: 'non précisée',
 }
 
-type Tables = { liens: boolean; faits: boolean; reference?: boolean; carte?: boolean }
+type Tables = { liens: boolean; faits: boolean; reference?: boolean; carte?: boolean; indications?: boolean }
 const FEU_LABEL: Record<string, string> = { vert: '🟢', orange: '🟠', rouge: '🔴' }
 const FREQ_LABEL: Record<string, string> = { tres_frequent: 'très fréquent', frequent: 'fréquent', peu_frequent: 'peu fréquent', rare: 'rare', tres_rare: 'très rare', indeterminee: 'fréquence indéterminée' }
 const sourceLabel = (v: string | null) => SOURCES.find(s => s.v === v)?.label ?? 'Référence'
@@ -135,6 +135,11 @@ export function RcpAdminClient() {
       {tables && tables.faits && !tables.reference && (
         <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, fontSize: 13 }}>
           Appliquez <code>sql/43_rcp_reference.sql</code> pour déposer des RCP de référence (ANSM, EMA…) et saisir feux, effets et conseils.
+        </div>
+      )}
+      {tables && tables.reference && !tables.indications && (
+        <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, fontSize: 13 }}>
+          Appliquez <code>sql/49_rcp_indications.sql</code> pour enregistrer les <b>indications</b> (rubrique 4.1).
         </div>
       )}
       {tables && tables.reference && !tables.carte && (
@@ -282,7 +287,7 @@ export function RcpAdminClient() {
                           <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>🌐 La traduction arabe avec une IA sera proposée ici dès que ce RCP aura des faits.</p>
                         )}
                         {tables.carte && faits.length > 0 && <TraductionAr key={`ar-${doc.rcp_id}`} doc={doc} faits={faits} onApplied={() => loadFaits(doc.rcp_id)} />}
-                        <FaitForm rcp={doc.rcp_id} carte={!!tables.carte} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
+                        <FaitForm rcp={doc.rcp_id} carte={!!tables.carte} indications={!!tables.indications} parSubstance={doc.origine === 'reference' && !doc.nb_fiches} onAdded={() => { load(); loadFaits(doc.rcp_id) }} />
                       </div>
                     )}
                     <div style={{ marginBottom: 12, display: 'grid', gap: 8 }}>
@@ -355,7 +360,7 @@ export function RcpAdminClient() {
                               )}
                               {f.auto && <span title="Extrait par un script automatique" style={{ fontSize: 11, background: '#f1f5f9', color: '#64748b', borderRadius: 4, padding: '0 5px' }}>auto</span>}
                               <span style={{ fontSize: 12, color: '#64748b' }}>
-                                {f.type === 'dose' ? `dose · ${f.population ?? ''}`
+                                {f.type === 'dose' || f.type === 'indication' ? `${f.type}${f.population ? ` · ${f.population}` : ''}`
                                   : f.type === 'contre_indication' ? 'contre-indication'
                                   : f.type === 'grossesse' ? `grossesse/allaitement · ${GRAVITE_LABEL[f.gravite ?? 'non_precisee']}`
                                   : f.type === 'interaction' ? `interaction · ${GRAVITE_LABEL[f.gravite ?? 'non_precisee']}`

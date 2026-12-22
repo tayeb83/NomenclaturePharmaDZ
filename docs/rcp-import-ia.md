@@ -13,7 +13,7 @@ Dans **/admin/rcp**, choisissez un RCP puis **🤖 Préparer les faits avec une 
 5. Option cochée par défaut : rejeter les faits extraits automatiquement de ce RCP (scripts), qui doublent souvent ceux de l'IA.
 
 Un ré-import du même JSON n'ajoute pas de doublon (même type, rubrique, population et libellé).
-Il faut avoir appliqué `sql/43_rcp_reference.sql`.
+Il faut avoir appliqué `sql/43_rcp_reference.sql`. Sans `sql/49_rcp_indications.sql`, les indications sont écartées avec un message et le reste est importé.
 
 ## Le prompt (modèle)
 
@@ -42,8 +42,8 @@ Extrais des FAITS COURTS, chacun avec sa rubrique et sa page, et réponds UNIQUE
 }
 
 CHAMPS (tous les faits) :
-- "type" : dose | rein | contre_indication | grossesse | conduite | interaction | effet | conseil
-- "section" : rubrique du RCP (4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 6.1, 6.4…)
+- "type" : indication | dose | rein | contre_indication | grossesse | conduite | interaction | effet | conseil
+- "section" : rubrique du RCP (4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 6.1, 6.4…)
 - "page" : numéro de page DANS LE FICHIER PDF (1 = première page du fichier), pas le numéro imprimé
 - "libelle" : 140 caractères au plus, reformulé et télégraphique ; ne recopie pas la phrase du RCP
 - "portee" : "substance" (vaut pour tous les produits de la substance) ou "produit" (propre à ce produit : excipients, conservation, sachet, sécabilité, dosage précis)
@@ -54,6 +54,10 @@ CHAMPS (tous les faits) :
   interaction déconseillée, conseil qui évite un accident) ; false ou absent pour les autres.
 
 CHAMPS SELON LE TYPE :
+- indication (4.1) : une indication par fait. Le libellé GARDE toutes les limites du RCP : sévérité, âge, traitement
+  ou prévention, 2e intention, association (« Migraine légère à modérée, traitement de la crise »,
+  « Hypertension artérielle, en 2e intention, en association »). Jamais d'usage hors RCP.
+  "population" = adulte | enfant | personne_agee | non_precisee ; "portee" = "produit" ; pas de "essentiel".
 - dose (4.2) : "population" = adulte | enfant | personne_agee | non_precisee.
   Un fait par information chiffrée : « 1,5 mg/kg par prise, 3 prises/j », « max 3 g/j », « dès 6 ans ».
 - rein (4.2, 4.4) : un fait par seuil, libellé « DFG 30–44 : max 1 000 mg/j » ou « ClCr < 30 : contre-indiqué » ;

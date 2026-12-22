@@ -121,7 +121,7 @@ const GRAVITE_TITRE: Record<Gravite, { fr: string; ar: string; color: string; bg
   non_precisee: { fr: 'Citées dans le RCP', ar: 'مذكورة في RCP', color: '#475569', bg: '#f1f5f9' },
 }
 const ESSENTIEL_ICONE: Record<RcpFait['type'], string> = {
-  dose: '💊', contre_indication: '⛔', interaction: '⚠️', rein: '🩺', grossesse: '🤰', conduite: '🚗', effet: '❗', conseil: '💬',
+  indication: '🎯', dose: '💊', contre_indication: '⛔', interaction: '⚠️', rein: '🩺', grossesse: '🤰', conduite: '🚗', effet: '❗', conseil: '💬',
 }
 
 const estReference = (r: RcpLink) => r.origine === 'reference'
@@ -243,6 +243,42 @@ function Posologie({ doses, rein, pdfUrl, lang }: { doses: RcpFait[]; rein: RcpF
   )
 }
 
+/**
+ * Indications (4.1) : toujours visibles, en tête de carte. Au-delà de 5, repli (déplié à l'impression).
+ * La population n'est montrée que si le RCP la précise.
+ */
+function Indications({ faits, pdfUrl, lang }: { faits: RcpFait[]; pdfUrl: string; lang: Lang }) {
+  const MAX = 5
+  const ligne = (f: RcpFait) => (
+    <li key={f.id}>
+      <Txt f={f} lang={lang} />
+      {f.population && f.population !== 'non_precisee' && (
+        <span style={{ marginInlineStart: 6, fontSize: 12, fontWeight: 700, color: '#166534', background: '#dcfce7', borderRadius: 6, padding: '0 7px', whiteSpace: 'nowrap' }}>{POP_TITRE[f.population][lang]}</span>
+      )}
+      <Pages pdfUrl={pdfUrl} faits={[f]} lang={lang} />
+    </li>
+  )
+  const liste: React.CSSProperties = { margin: 0, paddingInlineStart: 18, display: 'grid', gap: 3, fontSize: 14.5, lineHeight: 1.5, color: '#12233f' }
+  const reste = faits.slice(MAX)
+  return (
+    <div style={{ padding: '11px 15px', borderBottom: '1px solid #eef2f6', borderInlineStart: '4px solid #16a34a', display: 'grid', gap: 5 }}>
+      <h4 style={{ margin: 0, fontSize: 14.5, color: '#166534' }}>{pickLang(lang, { fr: 'Indications', ar: 'دواعي الاستعمال' })}</h4>
+      <ul style={liste}>{faits.slice(0, MAX).map(ligne)}</ul>
+      {reste.length > 0 && (
+        <details>
+          <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: BRASS }}>
+            {pickLang(lang, { fr: `+ ${reste.length} autre${reste.length > 1 ? 's' : ''}`, ar: `+ ${reste.length} أخرى` })}
+          </summary>
+          <ul style={{ ...liste, marginTop: 4 }}>{reste.map(ligne)}</ul>
+        </details>
+      )}
+      <span style={{ fontSize: 12, color: '#5b6577' }}>
+        {pickLang(lang, { fr: 'Selon le RCP. Ce n\'est pas un conseil de prise : demandez à votre médecin ou pharmacien.', ar: 'حسب RCP. ليست نصيحة بتناول الدواء: استشر الطبيب أو الصيدلي.' })}
+      </span>
+    </div>
+  )
+}
+
 /** Interactions groupées par gravité ; « à prendre en compte » et non précisées repliées. */
 function Interactions({ inter, pdfUrl, lang }: { inter: RcpFait[]; pdfUrl: string; lang: Lang }) {
   const ordre: Gravite[] = ['contre_indiquee', 'deconseillee', 'precaution', 'a_prendre_en_compte', 'non_precisee']
@@ -291,7 +327,7 @@ function whatsappConseils(rcp: RcpLink, conseils: RcpFait[], partage: RcpPartage
 }
 
 /**
- * Carte « l'essentiel + sections repliées » : source et version, feux (grossesse,
+ * Carte « l'essentiel + sections repliées » : source et version, indications, feux (grossesse,
  * allaitement, conduite, rein), encadré « L'essentiel » (faits épinglés, sinon choix
  * automatique), puis posologie, contre-indications, interactions et effets repliés,
  * et les conseils au comptoir. Chaque information renvoie à sa page dans le PDF.
@@ -300,7 +336,7 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
   // `?? []` : une fiche déjà en cache avant l'ajout des faits n'a pas ce champ
   const faits = sansDoublons(rcp.faits ?? [])
   const de = (t: RcpFait['type']) => faits.filter(f => f.type === t)
-  const doses = de('dose'), rein = de('rein'), ci = de('contre_indication'), inter = de('interaction'), effets = de('effet'), conseils = de('conseil')
+  const indications = de('indication'), doses = de('dose'), rein = de('rein'), ci = de('contre_indication'), inter = de('interaction'), effets = de('effet'), conseils = de('conseil')
   const feux = feuxDe(faits)
   const essentiel = lignesEssentiel(faits)
   const ref = !estOfficiel(rcp)
@@ -364,6 +400,7 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
         </div>
       ) : (
         <>
+          {indications.length > 0 && <Indications faits={indications} pdfUrl={pdf} lang={lang} />}
           {feux.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 135px), 1fr))', gap: 8, padding: '12px 15px' }}>
               {feux.map(it => <FeuCase key={it.cle} item={it} pdfUrl={pdf} lang={lang} />)}

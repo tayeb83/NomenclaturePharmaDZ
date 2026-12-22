@@ -21,13 +21,17 @@ const FEUX: Feu[] = ['vert', 'orange', 'rouge']
 
 /** Rubrique proposée par défaut pour chaque type de fait. */
 export const SECTION_PAR_TYPE: Record<FaitType, string> = {
-  dose: '4.2', rein: '4.2', contre_indication: '4.3', interaction: '4.5',
+  indication: '4.1', dose: '4.2', rein: '4.2', contre_indication: '4.3', interaction: '4.5',
   grossesse: '4.6', conduite: '4.7', effet: '4.8', conseil: '4.2',
 }
 
 /** Champs propres à chaque type : les autres sont remis à vide. */
 const AVEC_GRAVITE: FaitType[] = ['interaction', 'grossesse']
 const AVEC_FEU: FaitType[] = ['grossesse', 'conduite', 'rein']
+const AVEC_POPULATION: FaitType[] = ['dose', 'indication']
+
+/** Portée par défaut : une indication ne vaut que pour le produit (dosage, forme, pays) ; le reste, pour la substance. */
+export const porteeParDefaut = (type: FaitType): Portee => (type === 'indication' ? 'produit' : 'substance')
 
 /** Texte d'une ligne : caractères de contrôle retirés, espaces réduits, longueur bornée. */
 export function cleanText(v: unknown, max: number): string | null {
@@ -141,10 +145,10 @@ export function validerFait(input: Record<string, unknown>): FaitSaisie {
     page: page as number,
     libelle,
     gravite: AVEC_GRAVITE.includes(type) ? oneOf(input.gravite, GRAVITES, 'Gravité') : null,
-    population: type === 'dose' ? oneOf(input.population, POPULATIONS, 'Population') : null,
+    population: AVEC_POPULATION.includes(type) ? oneOf(input.population, POPULATIONS, 'Population') : null,
     feu: AVEC_FEU.includes(type) ? oneOf(input.feu, FEUX, 'Feu') : null,
     frequence: type === 'effet' ? oneOf(input.frequence, FREQUENCES, 'Fréquence') : null,
-    portee: oneOf(input.portee, ['substance', 'produit'] as const, 'Portée') ?? 'substance',
+    portee: oneOf(input.portee, ['substance', 'produit'] as const, 'Portée') ?? porteeParDefaut(type),
     cible_type: cible_type ? (cible_type === 'classe' ? 'classe' : 'dci') : null,
     cible: cible_type === 'dci' ? cleDci(cible) : cible,
     // « citation » : nom du champ dans le JSON de l'IA (phrase d'origine, admin seulement)
@@ -309,8 +313,8 @@ Extrais des FAITS COURTS, chacun avec sa rubrique et sa page, et réponds UNIQUE
 }
 
 CHAMPS (tous les faits) :
-- "type" : dose | rein | contre_indication | grossesse | conduite | interaction | effet | conseil
-- "section" : rubrique du RCP (4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 6.1, 6.4…)
+- "type" : indication | dose | rein | contre_indication | grossesse | conduite | interaction | effet | conseil
+- "section" : rubrique du RCP (4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 6.1, 6.4…)
 - "page" : numéro de page DANS LE FICHIER PDF (1 = première page du fichier), pas le numéro imprimé
 - "libelle" : 140 caractères au plus, reformulé et télégraphique ; ne recopie pas la phrase du RCP
 - "portee" : "substance" (vaut pour tous les produits de la substance) ou "produit" (propre à ce produit : excipients, conservation, sachet, sécabilité, dosage précis)
@@ -321,6 +325,10 @@ CHAMPS (tous les faits) :
   interaction déconseillée, conseil qui évite un accident) ; false ou absent pour les autres.
 
 CHAMPS SELON LE TYPE :
+- indication (4.1) : une indication par fait. Le libellé GARDE toutes les limites du RCP : sévérité, âge, traitement
+  ou prévention, 2e intention, association (« Migraine légère à modérée, traitement de la crise »,
+  « Hypertension artérielle, en 2e intention, en association »). Jamais d'usage hors RCP.
+  "population" = adulte | enfant | personne_agee | non_precisee ; "portee" = "produit" ; pas de "essentiel".
 - dose (4.2) : "population" = adulte | enfant | personne_agee | non_precisee.
   Un fait par information chiffrée : « 1,5 mg/kg par prise, 3 prises/j », « max 3 g/j », « dès 6 ans ».
 - rein (4.2, 4.4) : un fait par seuil, libellé « DFG 30–44 : max 1 000 mg/j » ou « ClCr < 30 : contre-indiqué » ;

@@ -15,7 +15,7 @@ export const RCP_PORTAL_URL = 'https://rcp.anpp.dz/'
 const RCP_HOST = 'rcp.anpp.dz'
 
 export type Gravite = 'contre_indiquee' | 'deconseillee' | 'precaution' | 'a_prendre_en_compte' | 'non_precisee'
-export type FaitType = 'dose' | 'interaction' | 'contre_indication' | 'grossesse' | 'conduite' | 'rein' | 'effet' | 'conseil'
+export type FaitType = 'indication' | 'dose' | 'interaction' | 'contre_indication' | 'grossesse' | 'conduite' | 'rein' | 'effet' | 'conseil'
 export type Population = 'adulte' | 'enfant' | 'personne_agee' | 'non_precisee'
 /** Feu de la carte « RCP en 30 s » (sql/43). */
 export type Feu = 'vert' | 'orange' | 'rouge'
@@ -25,7 +25,7 @@ export type Portee = 'substance' | 'produit'
 /** D'où vient un RCP de référence (sql/43). */
 export type SourceType = 'ansm' | 'ema' | 'anpp' | 'laboratoire' | 'autre'
 
-export const FAIT_TYPES: FaitType[] = ['dose', 'interaction', 'contre_indication', 'grossesse', 'conduite', 'rein', 'effet', 'conseil']
+export const FAIT_TYPES: FaitType[] = ['indication', 'dose', 'interaction', 'contre_indication', 'grossesse', 'conduite', 'rein', 'effet', 'conseil']
 export const FREQUENCES: Frequence[] = ['tres_frequent', 'frequent', 'peu_frequent', 'rare', 'tres_rare', 'indeterminee']
 export const SOURCE_TYPES: SourceType[] = ['ansm', 'ema', 'anpp', 'laboratoire', 'autre']
 
@@ -136,7 +136,7 @@ const GRAVITE_RANK: Record<Gravite, number> = {
 }
 const POPULATION_RANK: Record<Population, number> = { adulte: 0, enfant: 1, personne_agee: 2, non_precisee: 3 }
 
-const TYPE_RANK: Record<FaitType, number> = { dose: 0, rein: 1, contre_indication: 2, grossesse: 3, conduite: 4, interaction: 5, effet: 6, conseil: 7 }
+const TYPE_RANK: Record<FaitType, number> = { indication: -1, dose: 0, rein: 1, contre_indication: 2, grossesse: 3, conduite: 4, interaction: 5, effet: 6, conseil: 7 }
 const FREQUENCE_RANK: Record<Frequence, number> = { tres_frequent: 0, frequent: 1, peu_frequent: 2, rare: 3, tres_rare: 4, indeterminee: 5 }
 
 export function sortFaits(faits: RcpFait[]): RcpFait[] {
@@ -146,7 +146,7 @@ export function sortFaits(faits: RcpFait[]): RcpFait[] {
       const pa = POPULATION_RANK[a.population ?? 'non_precisee'], pb = POPULATION_RANK[b.population ?? 'non_precisee']
       return pa - pb || a.page - b.page || a.id - b.id // ordre du RCP
     }
-    if (a.type === 'contre_indication' || a.type === 'conseil' || a.type === 'rein' || a.type === 'conduite') return a.id - b.id // ordre du RCP
+    if (a.type === 'indication' || a.type === 'contre_indication' || a.type === 'conseil' || a.type === 'rein' || a.type === 'conduite') return a.id - b.id // ordre du RCP
     if (a.type === 'grossesse') return Number(estAllaitement(a)) - Number(estAllaitement(b)) || a.id - b.id
     if (a.type === 'effet') {
       return FREQUENCE_RANK[a.frequence ?? 'indeterminee'] - FREQUENCE_RANK[b.frequence ?? 'indeterminee'] || a.id - b.id
@@ -544,9 +544,11 @@ const estGrave = (f: RcpFait) => f.type === 'interaction' && (f.gravite === 'con
  * Lignes de l'encadré « L'essentiel ». Faits épinglés s'il y en a (tous) ; sinon, choix
  * automatique : doses maximales (ou la première de chaque population), contre-indications,
  * interactions contre-indiquées ou déconseillées, premier conseil. Une ligne par type,
- * sauf doses et conseils (une par fait).
+ * sauf doses et conseils (une par fait). Les indications n'y figurent jamais : elles ont
+ * leur propre bloc, toujours visible en tête de carte.
  */
-export function lignesEssentiel(faits: RcpFait[]): LigneEssentiel[] {
+export function lignesEssentiel(tous: RcpFait[]): LigneEssentiel[] {
+  const faits = tous.filter(f => f.type !== 'indication')
   const epingles = faits.filter(f => f.epingle)
   const choisis: RcpFait[] = []
   if (epingles.length) {
@@ -583,11 +585,17 @@ export function lignesEssentiel(faits: RcpFait[]): LigneEssentiel[] {
  * Faits que l'application mobile doit montrer : elle affiche les faits `epingle`, ou à défaut les
  * six premiers (donc surtout des doses). Sans épinglage dans l'admin, on choisit pour elle :
  * l'essentiel, plus toutes les contre-indications, les interactions graves et les feux rouges ou orange.
+ * Les indications sont toujours montrées, comme sur la fiche du site.
  */
 export function idsEssentielMobile(faits: RcpFait[]): Set<number> {
   const uniques = sansDoublons(faits)
-  if (uniques.some(f => f.epingle)) return new Set(uniques.filter(f => f.epingle).map(f => f.id))
-  const ids = new Set(lignesEssentiel(uniques).flatMap(l => l.faits.map(f => f.id)))
+  const ids = new Set(uniques.filter(f => f.type === 'indication').map(f => f.id))
+  const epingles = uniques.filter(f => f.epingle && f.type !== 'indication')
+  if (epingles.length) {
+    epingles.forEach(f => ids.add(f.id))
+    return ids
+  }
+  lignesEssentiel(uniques).forEach(l => l.faits.forEach(f => ids.add(f.id)))
   for (const f of uniques) {
     const feu = cleDe(f) ? feuDe(f) : null
     if (f.type === 'contre_indication' || estGrave(f) || feu === 'rouge' || feu === 'orange') ids.add(f.id)

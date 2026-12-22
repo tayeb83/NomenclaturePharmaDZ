@@ -56,7 +56,7 @@ export type AdminFait = {
 export const FAIT_STATUSES = ['brouillon', 'publie', 'rejete'] as const
 export type FaitStatus = (typeof FAIT_STATUSES)[number]
 
-export type TablesState = { liens: boolean; faits: boolean; reference: boolean; carte: boolean }
+export type TablesState = { liens: boolean; faits: boolean; reference: boolean; carte: boolean; /** sql/49 */ indications: boolean }
 
 export async function tablesState(): Promise<TablesState> {
   const row = await queryOne<TablesState>(
@@ -65,9 +65,12 @@ export async function tablesState(): Promise<TablesState> {
             EXISTS (SELECT 1 FROM information_schema.columns
                     WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'portee') AS reference,
             EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'libelle_ar') AS carte`
+                    WHERE table_schema = current_schema() AND table_name = 'rcp_faits' AND column_name = 'libelle_ar') AS carte,
+            EXISTS (SELECT 1 FROM pg_constraint
+                    WHERE conname = 'rcp_faits_type_check' AND conrelid = to_regclass('public.rcp_faits')
+                      AND pg_get_constraintdef(oid) LIKE '%''indication''%') AS indications`
   )
-  return row ?? { liens: false, faits: false, reference: false, carte: false }
+  return row ?? { liens: false, faits: false, reference: false, carte: false, indications: false }
 }
 
 export async function getReglagesAdmin(): Promise<AdminReglages> {
@@ -334,12 +337,15 @@ const faitParams = (rcpId: string, f: FaitSaisie, carte = false) => [
   ...(carte ? [f.libelle_ar, f.epingle] : []),
 ]
 
+const SANS_INDICATIONS = 'Appliquez d\'abord sql/49_rcp_indications.sql pour enregistrer des indications.'
+
 /** Ajoute un fait saisi à la main, en brouillon : il passe ensuite par la relecture comme les autres. */
 export async function addFait(rcpId: string, input: Record<string, unknown>, carte = false): Promise<number> {
   let f
   try { f = validerFait(input) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
   const rows = await query<{ id: number }>(insertFait(carte), faitParams(rcpId, f, carte)).catch((err: any) => {
     if (err?.code === '23503') throw new AdminError('RCP introuvable.')
+    if (err?.code === '23514' && f.type === 'indication') throw new AdminError(SANS_INDICATIONS)
     throw err
   })
   if (!rows.length) throw new AdminError('Ce fait existe déjà pour ce RCP.')
@@ -361,7 +367,13 @@ export async function importFaitsIa(
   if (typeof texte !== 'string' || texte.length > 500_000) throw new AdminError('JSON manquant ou trop long (500 000 caractères au plus).')
   let analyse
   try { analyse = analyserImportIa(texte) } catch (e) { if (e instanceof RcpSaisieError) throw new AdminError(e.message); throw e }
-  if (!analyse.faits.length) throw new AdminError(`Aucun fait valide (${analyse.erreurs.length} erreur(s)).`)
+  // migration pas encore appliquée : les indications sont écartées, le reste de l'import passe
+  if (analyse.faits.some(f => f.type === 'indication') && !(await tablesState()).indications) {
+    const ecartes = analyse.faits.filter(f => f.type === 'indication')
+    analyse.erreurs.push(...ecartes.map(f => ({ index: -1, libelle: f.libelle, message: SANS_INDICATIONS })))
+    analyse.faits = analyse.faits.filter(f => f.type !== 'indication')
+  }
+  if (!analyse.faits.length) throw new AdminError(`Aucun fait valide (${analyse.erreurs.length} erreur(s)). ${analyse.erreurs[0]?.message ?? ''}`.trim())
   const client = await getPool().connect()
   try {
     await client.query('BEGIN')

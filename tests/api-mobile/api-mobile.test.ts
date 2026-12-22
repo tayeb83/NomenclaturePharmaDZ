@@ -124,3 +124,11 @@ test('RCP sans épinglage : l\'app reçoit toutes les contre-indications, pas se
   // choix de l'admin : respecté tel quel
   assert.deepEqual(vus(faits.map(x => (x.id === 9 ? { ...x, epingle: true } : x))), ['contre_indication 9'])
 })
+
+test('RCP : une indication est annoncée en toutes lettres, même si d\'autres faits sont épinglés', () => {
+  const f = (x: object) => ({ section: '4.1', page: 1, gravite: null, cible_type: null, cible: null, population: null, ...x })
+  const r = { ...rcp, faits: [f({ id: 1, type: 'indication', libelle: 'Migraine', population: 'adulte' }), f({ id: 2, type: 'indication', libelle: 'Fièvre' }), f({ id: 3, type: 'dose', libelle: '1 cp', epingle: true })] } as any
+  const vus = (lang: 'fr' | 'ar') => rcpMobile(r, lang)!.faits.filter(y => y.epingle).map(y => y.libelle)
+  assert.deepEqual(vus('fr'), ['Indiqué (adulte) : Migraine', 'Indiqué : Fièvre', '1 cp'])
+  assert.match(vus('ar')[0], /^دواعي الاستعمال/)
+})

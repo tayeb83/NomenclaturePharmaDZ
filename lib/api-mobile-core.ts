@@ -9,7 +9,7 @@
  */
 
 import type { Enregistrement, MedicamentDetail } from './db-types'
-import type { InteractionEntrante, RcpLink } from './rcp-core'
+import type { InteractionEntrante, Population, RcpFait, RcpLink } from './rcp-core'
 import { idsEssentielMobile } from './rcp-core.ts'
 import type { InteractionsFiche } from './interactions'
 import type { AllergiesFiche, AllergieMatch } from './allergies-core'
@@ -75,6 +75,21 @@ export type RcpMobile = {
   }[]
 }
 
+const POPULATION: Partial<Record<Population, { fr: string; ar: string }>> = {
+  adulte: { fr: 'adulte', ar: 'البالغ' }, enfant: { fr: 'enfant', ar: 'الطفل' }, personne_agee: { fr: 'personne âgée', ar: 'المسن' },
+}
+
+/**
+ * L'app liste les faits sans titre de rubrique : une indication y est annoncée en toutes
+ * lettres, pour ne pas être lue comme une contre-indication.
+ */
+function libelleMobile(f: RcpFait, lang: Lang): string {
+  const libelle = (lang === 'ar' && f.libelle_ar) || f.libelle
+  if (f.type !== 'indication') return libelle
+  const p = f.population ? POPULATION[f.population]?.[lang] : undefined
+  return `${lang === 'ar' ? 'دواعي الاستعمال' : 'Indiqué'}${p ? ` (${p})` : ''}${lang === 'ar' ? ':' : ' :'} ${libelle}`
+}
+
 export function rcpMobile(r: RcpLink, lang: Lang): RcpMobile | null {
   const pdf = lienHttps(r.pdf_url)
   if (!pdf) return null
@@ -95,7 +110,7 @@ export function rcpMobile(r: RcpLink, lang: Lang): RcpMobile | null {
       type: f.type,
       section: f.section,
       page: f.page,
-      libelle: (lang === 'ar' && f.libelle_ar) || f.libelle,
+      libelle: libelleMobile(f, lang),
       gravite: f.gravite,
       feu: f.feu ?? null,
       epingle: essentiel.has(f.id),

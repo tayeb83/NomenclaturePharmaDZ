@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { SECTION_PAR_TYPE, analyserImportIa, analyserTraductionsAr, promptIa, promptTraductionAr, type ImportAnalyse, type TraductionAnalyse } from '@/lib/rcp-reference'
+import { SECTION_PAR_TYPE, analyserImportIa, analyserTraductionsAr, porteeParDefaut, promptIa, promptTraductionAr, type ImportAnalyse, type TraductionAnalyse } from '@/lib/rcp-reference'
 import type { FaitType } from '@/lib/rcp-core'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
@@ -358,6 +358,7 @@ export function RattachementEditor({ rcp, onSaved }: { rcp: string; onSaved: () 
 }
 
 const TYPES: { v: FaitType; label: string; aide: string }[] = [
+  { v: 'indication', label: 'Indication', aide: '« Migraine légère à modérée, traitement de la crise »' },
   { v: 'dose', label: 'Posologie', aide: '« 500–850 mg × 2–3/j » ou « max 3 g/j »' },
   { v: 'rein', label: 'Rein', aide: '« DFG 30–44 : max 1 000 mg/j » — le plus sévère devient le feu' },
   { v: 'contre_indication', label: 'Contre-indication', aide: '« Insuffisance hépatique »' },
@@ -369,7 +370,15 @@ const TYPES: { v: FaitType; label: string; aide: string }[] = [
 ]
 
 /** Saisie d'un fait court, toujours en brouillon. */
-export function FaitForm({ rcp, carte = true, onAdded }: { rcp: string; carte?: boolean; onAdded: () => void }) {
+export function FaitForm({ rcp, carte = true, indications = true, parSubstance = false, onAdded }: {
+  rcp: string
+  carte?: boolean
+  /** sql/49 appliqué */
+  indications?: boolean
+  /** RCP rattaché à une substance entière : un fait de portée « produit » n'y est jamais affiché */
+  parSubstance?: boolean
+  onAdded: () => void
+}) {
   const [type, setType] = useState<FaitType>('dose')
   const [section, setSection] = useState(SECTION_PAR_TYPE.dose)
   const [page, setPage] = useState('')
@@ -385,7 +394,7 @@ export function FaitForm({ rcp, carte = true, onAdded }: { rcp: string; carte?: 
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const changeType = (t: FaitType) => { setType(t); setSection(SECTION_PAR_TYPE[t]); setGravite(''); setFeu('') }
+  const changeType = (t: FaitType) => { setType(t); setSection(SECTION_PAR_TYPE[t]); setGravite(''); setFeu(''); if ((t === 'indication') !== (type === 'indication')) setPortee(porteeParDefaut(t)) }
   const aide = TYPES.find(t => t.v === type)?.aide
 
   async function submit() {
@@ -404,7 +413,7 @@ export function FaitForm({ rcp, carte = true, onAdded }: { rcp: string; carte?: 
     <div style={{ ...box, background: '#f8fafc', display: 'grid', gap: 10 }}>
       <strong style={{ fontSize: 14 }}>➕ Ajouter un fait</strong>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {TYPES.map(t => <button key={t.v} type="button" style={pill(type === t.v)} onClick={() => changeType(t.v)}>{t.label}</button>)}
+        {TYPES.filter(t => indications || t.v !== 'indication').map(t => <button key={t.v} type="button" style={pill(type === t.v)} onClick={() => changeType(t.v)}>{t.label}</button>)}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) 80px 80px', gap: 8 }}>
         <label style={lbl}>Libellé public (court)<input style={input} value={libelle} maxLength={140} onChange={e => setLibelle(e.target.value)} placeholder={aide} /></label>
@@ -412,7 +421,7 @@ export function FaitForm({ rcp, carte = true, onAdded }: { rcp: string; carte?: 
         <label style={lbl}>Page PDF<input style={input} value={page} inputMode="numeric" onChange={e => setPage(e.target.value.replace(/\D/g, ''))} /></label>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
-        {type === 'dose' && <label style={lbl}>Population{sel(population, setPopulation, [['adulte', 'Adulte'], ['enfant', 'Enfant'], ['personne_agee', 'Personne âgée'], ['non_precisee', 'Non précisée']])}</label>}
+        {(type === 'dose' || type === 'indication') && <label style={lbl}>Population{sel(population, setPopulation, [['adulte', 'Adulte'], ['enfant', 'Enfant'], ['personne_agee', 'Personne âgée'], ['non_precisee', 'Non précisée']])}</label>}
         {(type === 'grossesse' || type === 'conduite' || type === 'rein') && (
           <label style={lbl}>Feu{sel(feu, setFeu, [['', '— (gris)'], ['vert', '🟢 vert'], ['orange', '🟠 orange'], ['rouge', '🔴 rouge']])}</label>
         )}
@@ -424,6 +433,12 @@ export function FaitForm({ rcp, carte = true, onAdded }: { rcp: string; carte?: 
         )}
         <label style={lbl}>Portée{sel(portee, v => setPortee(v as 'substance' | 'produit'), [['substance', 'Substance (toutes les fiches)'], ['produit', 'Produit (fiches rattachées seulement)']])}</label>
       </div>
+      {parSubstance && portee === 'produit' && (
+        <p role="note" style={{ margin: 0, fontSize: 13, color: '#92400e' }}>
+          Ce RCP vaut pour une substance entière : un fait de portée « produit » ne s'affichera sur aucune fiche.
+          Rattachez le RCP à des médicaments, ou choisissez « Substance » si l'information vaut vraiment pour tous.
+        </p>
+      )}
       {/* sans sql/44, la traduction et l'épinglage seraient ignorés : on ne les propose pas */}
       {carte && (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, alignItems: 'end' }}>
@@ -441,7 +456,7 @@ export function FaitForm({ rcp, carte = true, onAdded }: { rcp: string; carte?: 
 }
 
 const TYPE_COURT: Record<FaitType, string> = {
-  dose: 'Posologie', rein: 'Rein', contre_indication: 'Contre-ind.', grossesse: 'Grossesse', conduite: 'Conduite',
+  indication: 'Indication', dose: 'Posologie', rein: 'Rein', contre_indication: 'Contre-ind.', grossesse: 'Grossesse', conduite: 'Conduite',
   interaction: 'Interaction', effet: 'Effet', conseil: 'Conseil',
 }
 const FEU_ICON: Record<string, string> = { vert: '🟢', orange: '🟠', rouge: '🔴' }
@@ -528,7 +543,7 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
           )}
           {ok.erreurs.length > 0 && (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#b91c1c' }}>
-              {ok.erreurs.map(e => <li key={e.index}>n° {e.index + 1}{e.libelle ? ` « ${e.libelle.slice(0, 60)} »` : ''} : {e.message}</li>)}
+              {ok.erreurs.map((e, i) => <li key={i}>{e.index >= 0 ? `n° ${e.index + 1}` : 'Indication'}{e.libelle ? ` « ${e.libelle.slice(0, 60)} »` : ''} : {e.message}</li>)}
             </ul>
           )}
           <div style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, background: 'white' }}>

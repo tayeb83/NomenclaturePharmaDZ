@@ -210,6 +210,19 @@ test('essentiel : première dose de chaque population, suite annoncée, aucun é
   assert.deepEqual([epingles[7].faits[0].id, epingles[7].reste], [8, 1])
 })
 
+test('indication : rubrique 4.1, portée produit par défaut, population, jamais dans « L\'essentiel »', () => {
+  const i = validerFait({ type: 'indication', page: 1, libelle: 'Migraine, traitement de la crise', population: 'adulte', feu: 'vert', gravite: 'deconseillee' })
+  assert.deepEqual([i.section, i.portee, i.population, i.feu, i.gravite], ['4.1', 'produit', 'adulte', null, null])
+  assert.equal(validerFait({ type: 'indication', page: 1, libelle: 'x', portee: 'substance' }).portee, 'substance')
+  assert.equal(validerFait({ type: 'contre_indication', page: 1, libelle: 'x' }).portee, 'substance')
+  const ind = fait({ id: 1, type: 'indication', libelle: 'Migraine', epingle: true })
+  const ci = fait({ id: 2, type: 'contre_indication', libelle: 'Lupus' })
+  assert.deepEqual(sortFaits([ci, ind]).map(f => f.id), [1, 2])
+  // une indication épinglée ne vide pas l'encadré de son choix automatique
+  assert.deepEqual(lignesEssentiel([ind, ci]).map(l => l.type), ['contre_indication'])
+  assert.match(promptIa({ nom_commercial: 'X' }), /indication \(4\.1\)/)
+})
+
 test('feux : les autres faits du thème suivent le plus sévère', () => {
   const [g] = feuxDe([
     fait({ id: 1, type: 'grossesse', libelle: 'Grossesse : 1er trimestre', gravite: 'deconseillee' }),
@@ -293,7 +306,7 @@ before(async () => {
   if (!URL_DB) return
   process.env.DATABASE_URL = URL_DB
   pool = new pg.Pool({ connectionString: URL_DB })
-  for (const f of ['26_rcp_anpp.sql', '27_rcp_faits.sql', '43_rcp_reference.sql', '44_rcp_carte.sql']) {
+  for (const f of ['26_rcp_anpp.sql', '27_rcp_faits.sql', '43_rcp_reference.sql', '44_rcp_carte.sql', '49_rcp_indications.sql']) {
     await pool.query(readFileSync(new URL(`../../sql/${f}`, import.meta.url), 'utf8'))
   }
   // sous-ensemble compatible de sql/01 si la base de test ne l'a pas
@@ -535,4 +548,42 @@ test('sql/27 rejoué après sql/43 ne restreint pas les types de faits', { skip 
   await pool.query(readFileSync(new URL('../../sql/43_rcp_reference.sql', import.meta.url), 'utf8'))
   await addFait(1, { type: 'effet', libelle: 'Nausées' })
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM rcp_faits')).rows[0].n, 2)
+})
+
+test('indications en base : affichées sur les fiches rattachées, pas sur toute la substance', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  const base = { nom_commercial: 'REF', source_type: 'ansm', depose_par: 'TM' }
+  const parFiche = await admin.createReference({ ...base, pdf_url: 'https://example.fr/a.pdf', fiches: [{ n_enreg: 'TST/2', code: '' }] })
+  const parDci = await admin.createReference({ ...base, pdf_url: 'https://example.fr/b.pdf', dcis: ['PARACETAMOL'] })
+  for (const id of [parFiche, parDci]) {
+    await admin.addFait(id, { type: 'indication', page: 1, libelle: 'Diabète de type 2', population: 'adulte' }, true)
+    await admin.addFait(id, { type: 'contre_indication', page: 2, libelle: 'Acidose' }, true)
+  }
+  assert.equal((await fetchRcpForFiche(run, 'TST/2', '', 'METFORMINE'))[0].faits.length, 0) // brouillons
+  await pool.query(`UPDATE rcp_faits SET status = 'publie', reviewed_by = 'TM'`)
+  const types = async (n: string, c: string, d: string) => (await fetchRcpForFiche(run, n, c, d))[0].faits.map(f => f.type)
+  assert.deepEqual(await types('TST/2', '', 'METFORMINE'), ['indication', 'contre_indication'])
+  assert.deepEqual(await types('TST/3', 'C3', 'PARACETAMOL'), ['contre_indication'])
+})
+
+test('sans sql/49 : l\'import garde le reste ; rejouer sql/43 après sql/49 ne retire rien', { skip }, async () => {
+  const admin = await import('../../lib/rcp-admin.ts')
+  const sql = (f: string) => readFileSync(new URL(`../../sql/${f}`, import.meta.url), 'utf8')
+  const id = await admin.createReference({ nom_commercial: 'REF', source_type: 'ansm', depose_par: 'TM', pdf_url: 'https://example.fr/c.pdf', dcis: ['PARACETAMOL'] })
+  const ind = { type: 'indication', page: 1, libelle: 'Fièvre' }
+  const json = JSON.stringify({ faits: [ind, { type: 'conseil', page: 1, libelle: 'Au repas' }] })
+  await pool.query('ALTER TABLE rcp_faits DROP CONSTRAINT rcp_faits_type_check')
+  await pool.query(sql('43_rcp_reference.sql'))
+  try {
+    assert.equal((await admin.tablesState()).indications, false)
+    const r = await admin.importFaitsIa(id, json, { carte: true })
+    assert.equal(r.ajoutes, 1)
+    assert.match(r.erreurs[0].message, /sql\/49/)
+    await assert.rejects(admin.addFait(id, ind, true), /sql\/49/)
+  } finally {
+    await pool.query(sql('49_rcp_indications.sql'))
+  }
+  await pool.query(sql('43_rcp_reference.sql'))
+  assert.equal((await admin.tablesState()).indications, true)
+  assert.equal((await admin.importFaitsIa(id, json, { carte: true })).ajoutes, 1)
 })
