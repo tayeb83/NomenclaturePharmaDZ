@@ -2,7 +2,9 @@
 
 Dans **/admin/rcp**, choisissez un RCP puis **🤖 Préparer les faits avec une IA** :
 
-1. **Copier le prompt** : il est déjà rempli avec le produit, le laboratoire, la version et la substance du RCP choisi.
+1. Choisissez **Tous les faits**, ou **Indications seules (4.1), fr + ar** pour compléter un RCP déjà traité
+   (visible quand `sql/49` est appliqué ; les anciens faits automatiques ne sont alors jamais rejetés).
+   **Copier le prompt** : il est déjà rempli avec le produit, le laboratoire, la version et la substance du RCP choisi.
 2. Donnez le prompt et le PDF du RCP à l'IA (Claude, ChatGPT…), puis collez sa réponse dans l'admin.
 3. L'admin contrôle chaque fait (type, rubrique, page, libellé de 140 caractères au plus, valeurs autorisées) et affiche un aperçu.
    Les faits invalides sont listés et écartés.
@@ -14,6 +16,10 @@ Dans **/admin/rcp**, choisissez un RCP puis **🤖 Préparer les faits avec une 
 
 Un ré-import du même JSON n'ajoute pas de doublon (même type, rubrique, population et libellé).
 Il faut avoir appliqué `sql/43_rcp_reference.sql`. Sans `sql/49_rcp_indications.sql`, les indications sont écartées avec un message et le reste est importé.
+
+## Le prompt « Indications seules »
+
+Généré par `promptIndications()` dans `lib/rcp-reference.ts`.
 
 ## Le prompt (modèle)
 

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { bilanFrequences, buildMatchIndex, cleLibelle, fetchInteractionsVers, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isHostedCopyUrl, isOfficialReferenceUrl, isSafeHttpsUrl, libelleDe, lignesEssentiel, loadMatchIndex, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
-import { analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, promptIa, promptTraductionAr, validerFait, validerLiens, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
+import { analyserImportIa, analyserTraductionsAr, cleFaitManuel, indicationsSeules, libelleAr, promptIa, promptIndications, promptTraductionAr, validerFait, validerLiens, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
 
 const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
   id: 1, section: '4.6', page: 3, gravite: null, cible_type: null, cible: null, population: null, ...o,
@@ -147,6 +147,18 @@ test('prompt IA : identifie le RCP et donne les valeurs autorisées', () => {
   const p = promptIa({ nom_commercial: 'TIOPAM ENFANT', laboratoire: 'BIOPHARM', version_texte: '06/2025', dcis: ['TIEMONIUM'] })
   assert.match(p, /TIOPAM ENFANT · laboratoire BIOPHARM · version 06\/2025 · substance\(s\) : TIEMONIUM/)
   for (const v of ['contre_indication', 'tres_frequent', 'personne_agee', '"citation"', 'DANS LE FICHIER PDF']) assert.ok(p.includes(v), v)
+})
+
+test('prompt « indications seules » : RCP identifié, exemple importable, fr et ar', () => {
+  const p = promptIndications({ nom_commercial: 'DOLIPRANE 2,4%', laboratoire: 'PROPHARMAL SPA', version_texte: '21/07/2022', dcis: ['PARACETAMOL'] })
+  assert.match(p, /DOLIPRANE 2,4% · laboratoire PROPHARMAL SPA · version 21\/07\/2022 · substance\(s\) : PARACETAMOL/)
+  const { faits, erreurs, avertissements } = analyserImportIa(p.slice(p.indexOf('{'), p.indexOf('CHAMPS :')))
+  assert.deepEqual([faits.length, erreurs.length, avertissements.length], [1, 0, 0])
+  assert.deepEqual([faits[0].type, faits[0].section, faits[0].portee, faits[0].population], ['indication', '4.1', 'produit', 'enfant'])
+  assert.ok(faits[0].libelle_ar)
+  assert.equal(indicationsSeules(faits), true)
+  assert.equal(indicationsSeules([...faits, { type: 'dose' }]), false)
+  assert.equal(indicationsSeules([]), false)
 })
 
 test('carte : libellé arabe si traduit, sinon français', () => {
@@ -471,6 +483,10 @@ test('admin : import IA avec arabe et épinglage, anciens faits automatiques rej
   const admin = await import('../../lib/rcp-admin.ts')
   await addFait(1, { type: 'dose', libelle: '0 mg par jour' })                       // fait d'un script (clé sans « manuel| »)
   await addFait(1, { type: 'dose', libelle: '3 ml par jour', status: 'brouillon' })
+  // indications seules : les doses des scripts restent, même si le rejet est demandé
+  const seules = await admin.importFaitsIa(ID(1), JSON.stringify({ faits: [{ type: 'indication', page: 1, libelle: 'Fièvre' }] }), { carte: true, rejeterAuto: true })
+  assert.deepEqual([seules.ajoutes, seules.rejetes_auto], [1, 0])
+  await pool.query(`DELETE FROM rcp_faits WHERE type = 'indication'`)
   const json = JSON.stringify({ faits: [{ type: 'contre_indication', page: 3, libelle: 'Hépatite aiguë', libelle_ar: 'التهاب الكبد الحاد', essentiel: true }] })
   const r = await admin.importFaitsIa(ID(1), json, { carte: true, rejeterAuto: true })
   assert.deepEqual([r.ajoutes, r.rejetes_auto], [1, 2])

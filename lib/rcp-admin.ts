@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { getPool, query, queryOne } from './db.ts'
 import type { FaitType } from './rcp-core.ts'
-import { RcpSaisieError, analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, validerFait, validerLiens, validerRattachement, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
+import { RcpSaisieError, analyserImportIa, analyserTraductionsAr, cleFaitManuel, indicationsSeules, libelleAr, validerFait, validerLiens, validerRattachement, validerReference, type FaitSaisie, type ImportErreur } from './rcp-reference.ts'
 
 export type AdminReglages = { liens: boolean; faits: boolean }
 
@@ -380,7 +380,8 @@ export async function importFaitsIa(
     const doc = await client.query('SELECT 1 FROM rcp_documents WHERE rcp_id = $1', [rcpId])
     if (!doc.rowCount) throw new AdminError('RCP introuvable.')
     // Les faits extraits automatiquement (scripts) doublent souvent ceux de l'IA : rejetés, jamais supprimés
-    const rejetes_auto = options.rejeterAuto
+    // (sauf si l'import n'apporte que des indications, que les scripts n'extraient pas)
+    const rejetes_auto = options.rejeterAuto && !indicationsSeules(analyse.faits)
       ? (await client.query(
           `UPDATE rcp_faits SET status = 'rejete', reviewed_at = NOW(), updated_at = NOW()
            WHERE rcp_id = $1 AND cle NOT LIKE 'manuel|%' AND status <> 'rejete'`, [rcpId])).rowCount ?? 0

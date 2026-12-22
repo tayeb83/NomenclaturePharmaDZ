@@ -280,17 +280,72 @@ export function analyserImportIa(texte: string): ImportAnalyse {
 
 export type PromptDoc = { nom_commercial: string; laboratoire?: string | null; version_texte?: string | null; dcis?: string[] }
 
+/** « Produit · laboratoire · version · substances », en tête des prompts. */
+const identifiant = (doc: PromptDoc): string => [
+  doc.nom_commercial,
+  doc.laboratoire ? `laboratoire ${doc.laboratoire}` : null,
+  doc.version_texte ? `version ${doc.version_texte}` : null,
+  doc.dcis?.length ? `substance(s) : ${doc.dcis.join(', ')}` : null,
+].filter(Boolean).join(' · ')
+
+/**
+ * Prompt limité aux indications (4.1), en français et en arabe : complète un RCP déjà
+ * traité sans refaire ses autres faits. Même format de réponse que promptIa.
+ */
+export function promptIndications(doc: PromptDoc): string {
+  return `Tu es pharmacien et traducteur médical (français → arabe).
+Le PDF joint est le RCP de : ${identifiant(doc)}.
+
+Lis UNIQUEMENT la rubrique 4.1 (Indications thérapeutiques) et réponds UNIQUEMENT par un JSON valide, sans texte autour, au format :
+
+{
+  "faits": [
+    {
+      "type": "indication",
+      "section": "4.1",
+      "page": 1,
+      "libelle": "libellé court en français",
+      "libelle_ar": "الترجمة العربية للنص نفسه",
+      "population": "enfant",
+      "portee": "produit",
+      "citation": "phrase exacte du RCP d'où vient l'indication"
+    }
+  ]
+}
+
+CHAMPS :
+- "type" : toujours "indication" ; "section" : toujours "4.1" ; "portee" : toujours "produit".
+- "page" : numéro de page DANS LE FICHIER PDF (1 = première page du fichier), pas le numéro imprimé.
+- "libelle" : 140 caractères au plus, court et reformulé, en français.
+- "libelle_ar" : le même libellé en arabe standard, avec les termes médicaux usuels au Maghreb, 200 caractères au plus.
+  Garde en caractères latins les chiffres, les unités (mg, ml, kg) et les symboles (<, >, ≤, ≥).
+  Même sens que le français : n'ajoute rien, ne retire rien. En cas de doute, omets ce champ.
+- "population" : adulte | enfant | personne_agee | non_precisee, uniquement selon ce que dit le RCP.
+- "citation" : la phrase exacte du RCP, en français, 1000 caractères au plus.
+
+RÈGLES :
+- Une indication par fait. Si une phrase en contient plusieurs (douleur ET fièvre), fais un fait pour chacune.
+- Garde dans le libellé, en français ET en arabe, toutes les limites du RCP : sévérité, âge, poids,
+  traitement ou prévention, 2e intention, association à un autre médicament.
+- N'invente rien et n'utilise pas tes connaissances sur ce médicament : seulement le texte du PDF.
+- Aucun usage hors RCP. Pas de posologie, pas de contre-indication, pas de code CIM.
+- Si la rubrique 4.1 est absente ou illisible, réponds { "faits": [] }.
+- Réponds par le JSON seul.`
+}
+
+/**
+ * Import fait seulement d'indications : il ne remplace pas les faits extraits
+ * automatiquement (doses, interactions…), qui ne doivent donc pas être rejetés.
+ */
+export const indicationsSeules = (faits: Pick<FaitSaisie, 'type'>[]): boolean =>
+  faits.length > 0 && faits.every(f => f.type === 'indication')
+
 /**
  * Prompt à donner à une IA externe avec le PDF du RCP. La réponse attendue est un
  * JSON { "faits": [...] } que l'admin importe en brouillon.
  */
 export function promptIa(doc: PromptDoc): string {
-  const ident = [
-    doc.nom_commercial,
-    doc.laboratoire ? `laboratoire ${doc.laboratoire}` : null,
-    doc.version_texte ? `version ${doc.version_texte}` : null,
-    doc.dcis?.length ? `substance(s) : ${doc.dcis.join(', ')}` : null,
-  ].filter(Boolean).join(' · ')
+  const ident = identifiant(doc)
   return `Tu es pharmacien et tu prépares une synthèse courte d'un RCP (Résumé des Caractéristiques du Produit).
 Le PDF joint est le RCP de : ${ident}.
 
