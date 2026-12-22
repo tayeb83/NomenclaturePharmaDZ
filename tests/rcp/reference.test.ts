@@ -9,7 +9,7 @@ import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { cleLibelle, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isHostedCopyUrl, isOfficialReferenceUrl, isSafeHttpsUrl, libelleDe, lignesEssentiel, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
+import { bilanFrequences, buildMatchIndex, cleLibelle, fetchInteractionsVers, fetchRcpBadges, fetchRcpForFiche, feuDe, feuxDe, isDisplayableRcp, isHostedCopyUrl, isOfficialReferenceUrl, isSafeHttpsUrl, libelleDe, lignesEssentiel, loadMatchIndex, precisionDe, sansDoublons, sortFaits, type QueryFn, type RcpFait } from '../../lib/rcp-core.ts'
 import { analyserImportIa, analyserTraductionsAr, cleFaitManuel, libelleAr, promptIa, promptTraductionAr, validerFait, validerLiens, validerRattachement, validerReference } from '../../lib/rcp-reference.ts'
 
 const fait = (o: Partial<RcpFait> & Pick<RcpFait, 'type' | 'libelle'>): RcpFait => ({
@@ -192,6 +192,50 @@ test('carte : « L\'essentiel » automatique, ou les faits épinglés', () => {
   const epingles = faits.map(f => (f.id === 1 || f.id === 10 ? { ...f, epingle: true } : f))
   assert.deepEqual(lignesEssentiel(epingles).map(l => [l.type, l.faits.map(f => f.id)]), [['dose', [1]], ['conseil', [10]]])
   assert.deepEqual(lignesEssentiel([]), [])
+})
+
+test('essentiel : première dose de chaque population, suite annoncée, aucun épinglé perdu', () => {
+  const dose = (id: number, population: any, epingle = false) => fait({ id, type: 'dose', libelle: `dose ${id}`, population, epingle })
+  const ci = (id: number, epingle = false) => fait({ id, type: 'contre_indication', libelle: `CI ${id}`, epingle })
+  const vue = (f: RcpFait[]) => lignesEssentiel(f).map(l => [l.type, l.faits.map(x => x.id), l.reste])
+  assert.deepEqual(vue([dose(1, 'adulte'), dose(2, 'adulte'), dose(3, 'enfant'), dose(4, 'personne_agee')]), [
+    ['dose', [1], 0], ['dose', [3], 0], ['dose', [4], 1],
+  ])
+  assert.deepEqual(vue([1, 2, 3, 4, 5].map(i => ci(i))), [['contre_indication', [1, 2, 3], 2]])
+  assert.deepEqual(vue([
+    fait({ id: 1, type: 'interaction', libelle: 'A', gravite: 'deconseillee' }), fait({ id: 2, type: 'interaction', libelle: 'B', gravite: 'precaution' }),
+  ]), [['interaction', [1], 0]])
+  const epingles = lignesEssentiel([...[1, 2, 3, 4, 5, 6, 7].map(i => dose(i, 'adulte', true)), ci(8, true), ci(9)])
+  assert.equal(epingles.length, 8)
+  assert.deepEqual([epingles[7].faits[0].id, epingles[7].reste], [8, 1])
+})
+
+test('feux : les autres faits du thème suivent le plus sévère', () => {
+  const [g] = feuxDe([
+    fait({ id: 1, type: 'grossesse', libelle: 'Grossesse : 1er trimestre', gravite: 'deconseillee' }),
+    fait({ id: 2, type: 'grossesse', libelle: 'Grossesse : 3e trimestre', gravite: 'contre_indiquee' }),
+  ])
+  assert.deepEqual([g.feu, g.fait.id, g.suite.map(f => f.id)], ['rouge', 2, [1]])
+})
+
+test('effets : « peu fréquents » seulement si toutes les fréquences sont connues', () => {
+  assert.equal(bilanFrequences([{ frequence: 'rare' }, { frequence: 'peu_frequent' }]), 'peu_frequents')
+  assert.equal(bilanFrequences([{ frequence: 'indeterminee' }]), 'non_precisee')
+  assert.equal(bilanFrequences([{ frequence: 'rare' }, { frequence: null }]), 'non_precisee')
+  assert.equal(bilanFrequences([{ frequence: null }, { frequence: 'frequent' }]), 'frequents')
+})
+
+test('panne de base : l\'erreur remonte (rien de vide en cache) ; table absente : liste vide', async () => {
+  const echec = (code: string): QueryFn => async () => { throw Object.assign(new Error('x'), { code }) }
+  await assert.rejects(loadMatchIndex(echec('57P01')))
+  assert.ok(await loadMatchIndex(echec('42P01')))
+  // la panne survient sur la seule lecture des codes ATC
+  const run: QueryFn = async <T>(sql: string) => {
+    if (sql.includes('to_regclass')) return [{ ok: true, ref: true, carte: true }] as T[]
+    if (sql.includes('dci_atc_mapping')) throw Object.assign(new Error('x'), { code: '08006' })
+    return []
+  }
+  await assert.rejects(fetchInteractionsVers(run, 'METFORMINE', buildMatchIndex({ dcis: [], atc: [] })))
 })
 
 test('import IA : traduction arabe et « essentiel » ; arabe invalide ignoré sans perdre le fait', () => {

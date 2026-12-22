@@ -954,7 +954,7 @@ DATABASE_URL=... python scripts/import_rcp_faits.py rcp_rapprochement/faits_brou
 
 Un fait ne s'affiche qu'après relecture dans **/admin/rcp** (relecteur obligatoire, contrôlé aussi par
 la base). La même page porte les **interrupteurs d'urgence** : couper les faits, couper tout le bloc RCP,
-ou retirer un laboratoire ou un document, avec effet immédiat. Tests : `npm run test:rcp`
+ou retirer un laboratoire ou un document, avec effet immédiat. Un ré-import des rattachements ne rétablit jamais un RCP retiré. Tests : `npm run test:rcp`
 (avec `TEST_DATABASE_URL` pour la partie base) et `python3 -m unittest discover -s scripts/tests`.
 
 ### RCP de référence et carte « RCP en 30 s » (`sql/43_rcp_reference.sql`)
@@ -979,7 +979,8 @@ Sur la fiche, le RCP ANPP passe toujours en premier. Si la fiche n'en a pas, on 
 avec un avertissement « autre produit, même substance ». La carte montre la source, la version, le PDF et le relecteur.
 Viennent ensuite quatre feux (grossesse, allaitement, conduite, rein), puis la posologie, les contre-indications,
 les interactions et les effets par fréquence. Les conseils au comptoir s'envoient sur WhatsApp. Chaque repère renvoie
-à sa page dans le PDF. Les résultats de recherche affichent une pastille 📄 RCP et les feux.
+à sa page dans le PDF. Un feu prend la couleur du fait le plus sévère et liste les autres faits du même thème.
+L'impression déplie toutes les sections. Les résultats de recherche affichent une pastille 📄 RCP et les feux.
 
 ```bash
 psql "$DATABASE_URL" -f sql/43_rcp_reference.sql
@@ -992,8 +993,8 @@ ignorés et la relecture reste obligatoire. Le modèle du prompt et un exemple d
 
 **Carte « l'essentiel + sections repliées »** (`sql/44_rcp_carte.sql`) : sous les feux, un encadré « L'essentiel ».
 Il reprend les faits épinglés (📌 dans l'admin, ou `"essentiel": true` dans le JSON de l'IA). Sans fait épinglé, il est
-composé automatiquement : doses maximales, contre-indications, interactions contre-indiquées ou déconseillées, premier
-conseil. Posologie (une ligne par fait, groupée par population puis rein), contre-indications, interactions (groupées
+composé automatiquement : doses maximales (à défaut, la première de chaque population), contre-indications, interactions
+contre-indiquées ou déconseillées, premier conseil. Ce qui n'y tient pas est annoncé (« + 2 autres ci-dessous »). Posologie (une ligne par fait, groupée par population puis rein), contre-indications, interactions (groupées
 par gravité) et effets indésirables sont repliés, avec un résumé sur la ligne fermée. Les doublons sont écartés, et chaque
 renvoi de page est un petit exposant. Chaque fait peut avoir un **libellé arabe** (`libelle_ar`), saisi dans l'admin ou
 fourni par l'IA, affiché sur le site en arabe ; sans traduction, le libellé français s'affiche.

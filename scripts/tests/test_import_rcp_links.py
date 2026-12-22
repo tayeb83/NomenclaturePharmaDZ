@@ -122,6 +122,14 @@ class EcritureEnBase(unittest.TestCase):
         self.assertEqual(counts["liens fiche mis à jour"], 2)
         self.assertEqual(self.q("SELECT count(*) FROM rcp_fiches"), [(2,)])
 
+    def test_retrait_admin_conserve(self):
+        self.run_import([row(A, "auto", "1")])
+        self.cur.execute("UPDATE rcp_documents SET retire = TRUE WHERE rcp_id = %s", (A,))
+        self.conn.commit()
+        counts = self.run_import([row(A, "auto", "1;2"), row(B, "auto", "3")])
+        self.assertEqual(self.q("SELECT rcp_id::text, retire FROM rcp_documents ORDER BY rcp_id"), [(A, True), (B, False)])
+        self.assertEqual(sum(v for k, v in counts.items() if k.startswith("documents retirés")), 1)
+
     def test_statuts_manuels_conserves(self):
         self.run_import([row(A, "probable", "1;2")])
         self.cur.execute("UPDATE rcp_fiches SET statut = 'confirme' WHERE n_enreg = '001/A'")
