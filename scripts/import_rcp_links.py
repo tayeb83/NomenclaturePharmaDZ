@@ -105,12 +105,15 @@ def import_links(cur, records: list[Record]) -> Counter:
             ON CONFLICT (rcp_id) DO UPDATE SET
               nom_commercial = EXCLUDED.nom_commercial, dci_anpp = EXCLUDED.dci_anpp,
               laboratoire_anpp = EXCLUDED.laboratoire_anpp, pdf_url = EXCLUDED.pdf_url,
-              retire = FALSE, updated_at = NOW()
-            RETURNING (xmax = 0)
+              updated_at = NOW()
+            RETURNING (xmax = 0), retire
             """,
             (r.rcp_id, r.nom_commercial, r.dci_anpp, r.laboratoire_anpp, r.pdf_url),
         )
-        n["documents ajoutés" if cur.fetchone()[0] else "documents mis à jour"] += 1
+        ajoute, retire = cur.fetchone()
+        n["documents ajoutés" if ajoute else "documents mis à jour"] += 1
+        if retire:  # retrait décidé dans l'admin : un ré-import ne le lève jamais
+            n["documents retirés du site (à rétablir dans /admin/rcp si besoin)"] += 1
 
         found = [fiches[i] for i in r.fiche_ids if i in fiches]
         n["fiches introuvables (id absent de enregistrements)"] += len(r.fiche_ids) - len(found)

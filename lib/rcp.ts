@@ -38,16 +38,18 @@ export function getRcpForFiche(nEnreg: string | null, code: string | null, dci?:
   if (!nEnreg) return Promise.resolve([])
   const key = (code ?? '').trim()
   const substance = cleDci(dci)
+  const lire = async () => ((await hasRcpTables()) ? fetchRcpForFiche(query, nEnreg, key, substance || null) : [])
   return unstable_cache(
+    // une erreur remonte : le cache ne garde que des lectures complètes
     async () => {
-      if (!(await hasRcpTables())) return []
-      const rcps = await fetchRcpForFiche(query, nEnreg, key, substance || null)
-      // un échec du rapprochement ne doit pas faire disparaître le RCP : les interactions restent lisibles, sans lien
-      return getMatchIndex().then(i => resolveDciLiens(rcps, i)).catch(() => rcps)
+      const rcps = await lire()
+      return rcps.length ? resolveDciLiens(rcps, await getMatchIndex()) : rcps
     },
-    ['rcp', 'v5', nEnreg, key, substance], // v5 : RCP de référence par substance, feux et relecture
+    ['rcp', 'v6', nEnreg, key, substance], // v6 : plus aucun résultat partiel en cache
     { revalidate: 86_400, tags: [RCP_TAG] }
   )()
+    // rapprochement en échec : le RCP s'affiche quand même, sans les liens vers les DCI, et hors cache
+    .catch(lire)
 }
 
 /** Pastilles RCP des résultats de recherche (ids de la table enregistrements). Jamais bloquant. */
@@ -56,16 +58,20 @@ export async function getRcpBadges(ids: number[]): Promise<Record<number, RcpBad
   return fetchRcpBadges(query, ids).catch(() => ({}))
 }
 
-/** Interactions citées par les RCP d'autres substances, pour la page d'une DCI ou d'une fiche. */
+/**
+ * Interactions citées par les RCP d'autres substances, pour la page d'une DCI ou d'une fiche.
+ * Rejette en cas d'erreur (à l'appelant de s'en passer) : « aucune interaction » n'est mis en
+ * cache que si la base l'a vraiment répondu.
+ */
 export function getInteractionsVers(dci: string | null): Promise<InteractionEntrante[]> {
   const key = (dci ?? '').trim().toUpperCase()
   if (!key) return Promise.resolve([])
   return unstable_cache(
     async () => {
       if (!(await hasRcpTables())) return []
-      return fetchInteractionsVers(query, key, await getMatchIndex()).catch(() => [])
+      return fetchInteractionsVers(query, key, await getMatchIndex())
     },
-    ['rcp-vers', 'v2', key],
+    ['rcp-vers', 'v3', key],
     { revalidate: 86_400, tags: [RCP_TAG] }
   )()
 }

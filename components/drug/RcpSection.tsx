@@ -1,8 +1,9 @@
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { pickLang, type Lang } from '@/lib/i18n'
+import { DeplierImpression } from '@/components/ui/DeplierImpression'
 import {
-  RCP_PORTAL_URL, feuxDe, libelleDe, lignesEssentiel, pdfPageUrl, precisionDe, sansDoublons,
+  RCP_PORTAL_URL, bilanFrequences, feuDe, feuxDe, libelleDe, lignesEssentiel, pdfPageUrl, precisionDe, sansDoublons,
   type Feu, type FeuCle, type FeuItem, type Frequence, type Gravite, type InteractionEntrante, type Population, type RcpFait, type RcpLink, type SourceType,
 } from '@/lib/rcp-core'
 
@@ -131,18 +132,24 @@ const estReference = (r: RcpLink) => r.origine === 'reference'
 const estOfficiel = (r: RcpLink) => !estReference(r) || (r.source_type === 'anpp' && r.rattachement === 'fiche')
 const tagDe = (r: RcpLink) => (estReference(r) ? SOURCE_TAG[r.source_type ?? 'autre'] : 'ANPP')
 
-/** Un feu : thème, valeur, précision éventuelle, page en exposant. */
+/** Valeur et précision d'un fait : « Déconseillé » + « 1er trimestre » ; hors grossesse, le libellé seul. */
+function valeurFeu(f: RcpFait, lang: Lang): { valeur: string; precision: string | null } {
+  const texte = libelleDe(f, lang)
+  if (f.type !== 'grossesse') return { valeur: texte, precision: null }
+  const g = f.gravite ? GROSSESSE_VALEUR[f.gravite] : undefined
+  return { valeur: (g ?? FEU_VALEUR[feuDe(f) ?? 'gris'])[lang], precision: precisionDe({ libelle: texte }) }
+}
+
+/**
+ * Un feu : thème, valeur, précision éventuelle, page en exposant. La couleur est celle du fait le plus
+ * sévère ; les autres faits du thème suivent, chacun avec sa pastille et sa page. Ceux du rein sont
+ * déjà tous dans la posologie.
+ */
 function FeuCase({ item, pdfUrl, lang }: { item: FeuItem; pdfUrl: string; lang: Lang }) {
   const st = FEU_STYLE[item.feu ?? 'gris']
   const f = item.fait
-  const texte = libelleDe(f, lang)
-  let valeur = texte
-  let precision: string | null = null
-  if (f.type === 'grossesse') {
-    const g = f.gravite ? GROSSESSE_VALEUR[f.gravite] : undefined
-    valeur = (g ?? FEU_VALEUR[item.feu ?? 'gris'])[lang]
-    precision = precisionDe({ libelle: texte })
-  }
+  const { valeur, precision } = valeurFeu(f, lang)
+  const suite = item.cle === 'rein' ? [] : item.suite
   return (
     <div style={{ background: st.bg, border: `1px solid ${st.border}`, color: st.color, borderRadius: 10, padding: '7px 10px', minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em' }}>
@@ -152,6 +159,25 @@ function FeuCase({ item, pdfUrl, lang }: { item: FeuItem; pdfUrl: string; lang: 
       </div>
       <b style={{ display: 'block', fontSize: 14, lineHeight: 1.3, marginTop: 2 }}><bdi>{valeur}</bdi></b>
       {precision && <span style={{ display: 'block', fontSize: 12, opacity: .85, lineHeight: 1.35, marginTop: 1 }}><bdi>{precision}</bdi></span>}
+      {suite.length > 0 && (
+        <ul style={{ listStyle: 'none', margin: '5px 0 0', padding: '5px 0 0', borderTop: `1px solid ${st.border}`, display: 'grid', gap: 3, fontSize: 12, lineHeight: 1.35 }}>
+          {suite.map(s => {
+            const v = valeurFeu(s, lang)
+            return (
+              <li key={s.id}>
+                <span aria-hidden="true" style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 99, background: FEU_STYLE[feuDe(s) ?? 'gris'].dot, marginInlineEnd: 5 }} />
+                <b><bdi>{v.valeur}</bdi></b>{v.precision && <> : <bdi>{v.precision}</bdi></>}
+                <Pages pdfUrl={pdfUrl} faits={[s]} lang={lang} />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {item.cle === 'rein' && item.autres > 0 && (
+        <span style={{ display: 'block', fontSize: 12, marginTop: 3 }}>
+          {pickLang(lang, { fr: `+ ${item.autres} dans Posologie`, ar: `+ ${item.autres} في الجرعات` })}
+        </span>
+      )}
     </div>
   )
 }
@@ -286,7 +312,7 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
   const pops = POP_ORDRE.filter(p => doses.some(f => (f.population ?? 'non_precisee') === p)).map(p => POP_TITRE[p][lang].toLowerCase())
   if (rein.length) pops.push(pickLang(lang, { fr: 'rein', ar: 'الكلى' }))
   const graves = inter.filter(f => f.gravite === 'contre_indiquee' || f.gravite === 'deconseillee').length
-  const frequents = effets.filter(f => f.frequence === 'tres_frequent' || f.frequence === 'frequent').length
+  const bilan = bilanFrequences(effets)
 
   return (
     <article style={{ background: 'white', border: '1px solid #dbe3e8', borderRadius: 14, overflow: 'hidden', boxShadow: '0 3px 12px rgba(18,35,63,.06)' }}>
@@ -353,8 +379,15 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
                 {essentiel.map((l, i) => (
                   <li key={i} style={{ display: 'grid', gridTemplateColumns: '22px minmax(0, 1fr)', gap: 4 }}>
                     <span aria-hidden="true">{ESSENTIEL_ICONE[l.type]}</span>
-                    <EnLigne faits={l.faits} pdfUrl={pdf} lang={lang}
-                      render={l.type === 'interaction' ? f => <Entite f={f} lang={lang} /> : undefined} />
+                    <span>
+                      <EnLigne faits={l.faits} pdfUrl={pdf} lang={lang}
+                        render={l.type === 'interaction' ? f => <Entite f={f} lang={lang} /> : undefined} />
+                      {l.reste > 0 && (
+                        <span style={{ color: BRASS, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          {' '}{pickLang(lang, { fr: `+ ${l.reste} autre${l.reste > 1 ? 's' : ''} ci-dessous`, ar: `+ ${l.reste} أخرى أدناه` })}
+                        </span>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -384,7 +417,9 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
           )}
           {effets.length > 0 && (
             <Section accent="#7e22ce" titre={pickLang(lang, { fr: 'Effets indésirables', ar: 'الآثار الجانبية' })}
-              resume={frequents ? String(effets.length) : pickLang(lang, { fr: `${effets.length} · aucun fréquent`, ar: `${effets.length} · لا شيء شائع` })}>
+              resume={bilan === 'frequents' ? String(effets.length)
+                : bilan === 'non_precisee' ? pickLang(lang, { fr: `${effets.length} · fréquence non précisée pour certains`, ar: `${effets.length} · تواتر بعضها غير محدد` })
+                  : pickLang(lang, { fr: `${effets.length} · peu fréquents ou rares`, ar: `${effets.length} · غير شائعة أو نادرة` })}>
               {(Object.keys(FREQUENCE) as Frequence[]).map(fr => {
                 const list = effets.filter(f => (f.frequence ?? 'indeterminee') === fr)
                 if (!list.length) return null
@@ -446,6 +481,7 @@ export function RcpSection({ rcps, lang, partage }: { rcps: RcpLink[]; lang: Lan
   const portail = rcps.some(r => !estReference(r))
   return (
     <section id="rcp" style={{ marginTop: 40, scrollMarginTop: 16 }}>
+      <DeplierImpression selecteur="#rcp details" />
       <h2 className="section-title">
         {anpp
           ? pickLang(lang, { fr: '📄 RCP officiel, l\'essentiel', ar: '📄 أهم ما في RCP الرسمي' })

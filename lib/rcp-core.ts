@@ -291,8 +291,12 @@ export async function fetchRcpForFiche(
 
 export type FeuCle = 'grossesse' | 'allaitement' | 'conduite' | 'rein'
 export const FEU_CLES: FeuCle[] = ['grossesse', 'allaitement', 'conduite', 'rein']
-/** feu null : information présente mais sans niveau (affichée en gris). */
-export type FeuItem = { cle: FeuCle; feu: Feu | null; fait: RcpFait; autres: number }
+/**
+ * feu null : information présente mais sans niveau (affichée en gris).
+ * suite : les autres faits du thème, du plus au moins sévère (« 1er trimestre : déconseillé »
+ * à côté de « 3e trimestre : contre-indiqué ») ; autres : leur nombre.
+ */
+export type FeuItem = { cle: FeuCle; feu: Feu | null; fait: RcpFait; autres: number; suite: RcpFait[] }
 
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
@@ -324,14 +328,14 @@ function cleDe(f: RcpFait): FeuCle | null {
   return null
 }
 
-/** Un feu par thème, le plus sévère des faits publiés ; `autres` = faits du même thème non montrés. */
+/** Un feu par thème, le plus sévère des faits publiés ; `suite` porte les autres faits du thème. */
 export function feuxDe(faits: RcpFait[]): FeuItem[] {
   const out: FeuItem[] = []
   for (const cle of FEU_CLES) {
     const list = faits.filter(f => cleDe(f) === cle)
     if (!list.length) continue
-    const fait = [...list].sort((a, b) => FEU_RANK(feuDe(a)) - FEU_RANK(feuDe(b)) || a.id - b.id)[0]
-    out.push({ cle, feu: feuDe(fait), fait, autres: list.length - 1 })
+    const [fait, ...suite] = [...list].sort((a, b) => FEU_RANK(feuDe(a)) - FEU_RANK(feuDe(b)) || a.id - b.id)
+    out.push({ cle, feu: feuDe(fait), fait, autres: suite.length, suite })
   }
   return out
 }
@@ -397,14 +401,27 @@ export async function fetchRcpBadges(run: QueryFn, ids: number[]): Promise<Recor
 }
 
 
+/**
+ * Table pas encore créée (migration non appliquée) : liste vide. Toute autre erreur (connexion,
+ * délai dépassé…) remonte, pour qu'un résultat vide ne soit jamais mis en cache à sa place.
+ */
+async function siTableExiste<T>(lignes: Promise<T[]>): Promise<T[]> {
+  try {
+    return await lignes
+  } catch (err) {
+    if ((err as { code?: string })?.code === '42P01') return []
+    throw err
+  }
+}
+
 /** Données du rapprochement : DCI de la nomenclature (avec leur nombre de fiches) et classes ATC. */
 export async function loadMatchIndex(run: QueryFn): Promise<MatchIndex> {
-  const dcis = await run<{ dci: string; n: number }>(
+  const dcis = await siTableExiste(run<{ dci: string; n: number }>(
     `SELECT btrim(dci) AS dci, COUNT(*)::int AS n FROM enregistrements WHERE dci IS NOT NULL AND btrim(dci) <> '' GROUP BY btrim(dci)`,
-  ).catch(() => [])
-  const atc = await run<MatchInput['atc'][number]>(
+  ))
+  const atc = await siTableExiste(run<MatchInput['atc'][number]>(
     `SELECT code, niveau, label_fr, label_en FROM atc_codes WHERE niveau BETWEEN 2 AND 4`,
-  ).catch(() => [])
+  ))
   return buildMatchIndex({ dcis, atc })
 }
 
@@ -459,9 +476,9 @@ export async function fetchInteractionsVers(run: QueryFn, dci: string, index: Ma
   if (!reglages.liens || !reglages.faits || !reglages.tablesFaits) return []
   const cle = dci.trim().toUpperCase()
   const groupe = groupeDe(cle)
-  const codes = (await run<{ code_atc: string }>(
+  const codes = (await siTableExiste(run<{ code_atc: string }>(
     `SELECT code_atc FROM dci_atc_mapping WHERE UPPER(btrim(dci)) = $1`, [cle],
-  ).catch(() => [])).map(r => r.code_atc)
+  ))).map(r => r.code_atc)
 
   type Row = InteractionEntrante & { libelle: string; cible_type: 'dci' | 'classe' | null; cible: string | null }
   const out: InteractionEntrante[] = []
@@ -514,15 +531,20 @@ export function sansDoublons(faits: RcpFait[]): RcpFait[] {
   return out
 }
 
-export type LigneEssentiel = { type: FaitType; faits: RcpFait[] }
+/** `reste` : faits du même type publiés mais absents de l'encadré ; affiché « + n autres », jamais passé sous silence. */
+export type LigneEssentiel = { type: FaitType; faits: RcpFait[]; reste: number }
 
 const ESSENTIEL_ORDRE: FaitType[] = ['dose', 'contre_indication', 'interaction', 'rein', 'grossesse', 'conduite', 'effet', 'conseil']
-const MAX_ESSENTIEL = 6
+/** Types dont la suite est annoncée ; les autres ont leur propre bloc toujours visible (feux, conseils) ou ne bloquent pas l'emploi. */
+const ESSENTIEL_AVEC_RESTE: FaitType[] = ['dose', 'contre_indication', 'interaction']
+
+const estGrave = (f: RcpFait) => f.type === 'interaction' && (f.gravite === 'contre_indiquee' || f.gravite === 'deconseillee')
 
 /**
- * Lignes de l'encadré « L'essentiel ». Faits épinglés s'il y en a ; sinon, choix
+ * Lignes de l'encadré « L'essentiel ». Faits épinglés s'il y en a (tous) ; sinon, choix
  * automatique : doses maximales (ou la première de chaque population), contre-indications,
- * interactions contre-indiquées ou déconseillées, premier conseil. Une ligne par type.
+ * interactions contre-indiquées ou déconseillées, premier conseil. Une ligne par type,
+ * sauf doses et conseils (une par fait).
  */
 export function lignesEssentiel(faits: RcpFait[]): LigneEssentiel[] {
   const epingles = faits.filter(f => f.epingle)
@@ -532,19 +554,54 @@ export function lignesEssentiel(faits: RcpFait[]): LigneEssentiel[] {
   } else {
     const doses = faits.filter(f => f.type === 'dose')
     const max = doses.filter(f => /\bmax/i.test(f.libelle))
-    const parPop = [...new Map(doses.map(f => [f.population ?? 'non_precisee', f] as const)).values()]
-    choisis.push(...(max.length ? max : parPop).slice(0, 2))
+    const parPop = new Map<Population, RcpFait>()
+    for (const f of doses) {
+      const p = f.population ?? 'non_precisee'
+      if (!parPop.has(p)) parPop.set(p, f)
+    }
+    choisis.push(...(max.length ? max.slice(0, 2) : parPop.values()))
     choisis.push(...faits.filter(f => f.type === 'contre_indication').slice(0, 3))
-    choisis.push(...faits.filter(f => f.type === 'interaction' && (f.gravite === 'contre_indiquee' || f.gravite === 'deconseillee')).slice(0, 3))
+    choisis.push(...faits.filter(estGrave).slice(0, 3))
     choisis.push(...faits.filter(f => f.type === 'conseil').slice(0, 1))
   }
   const lignes: LigneEssentiel[] = []
   for (const type of ESSENTIEL_ORDRE) {
     const list = choisis.filter(f => f.type === type)
     if (!list.length) continue
+    // interactions : seules celles contre-indiquées ou déconseillées comptent dans la suite
+    const reste = ESSENTIEL_AVEC_RESTE.includes(type)
+      ? faits.filter(f => f.type === type && (type !== 'interaction' || estGrave(f)) && !list.includes(f)).length
+      : 0
     // pour les doses, une ligne par fait : une phrase chacune ; ailleurs une ligne par type
-    if (type === 'dose' || type === 'conseil') list.forEach(f => lignes.push({ type, faits: [f] }))
-    else lignes.push({ type, faits: list })
+    if (type === 'dose' || type === 'conseil') list.forEach((f, i) => lignes.push({ type, faits: [f], reste: i === list.length - 1 ? reste : 0 }))
+    else lignes.push({ type, faits: list, reste })
   }
-  return lignes.slice(0, MAX_ESSENTIEL)
+  return lignes
+}
+
+/**
+ * Faits que l'application mobile doit montrer : elle affiche les faits `epingle`, ou à défaut les
+ * six premiers (donc surtout des doses). Sans épinglage dans l'admin, on choisit pour elle :
+ * l'essentiel, plus toutes les contre-indications, les interactions graves et les feux rouges ou orange.
+ */
+export function idsEssentielMobile(faits: RcpFait[]): Set<number> {
+  const uniques = sansDoublons(faits)
+  if (uniques.some(f => f.epingle)) return new Set(uniques.filter(f => f.epingle).map(f => f.id))
+  const ids = new Set(lignesEssentiel(uniques).flatMap(l => l.faits.map(f => f.id)))
+  for (const f of uniques) {
+    const feu = cleDe(f) ? feuDe(f) : null
+    if (f.type === 'contre_indication' || estGrave(f) || feu === 'rouge' || feu === 'orange') ids.add(f.id)
+  }
+  return ids
+}
+
+/**
+ * Ce que l'on peut dire des fréquences sans ouvrir la section des effets indésirables :
+ * « frequents » s'il y en a, « non_precisee » dès qu'une fréquence manque, « peu_frequents »
+ * seulement quand toutes sont connues et qu'aucune n'est fréquente.
+ */
+export function bilanFrequences(effets: Pick<RcpFait, 'frequence'>[]): 'frequents' | 'non_precisee' | 'peu_frequents' {
+  if (effets.some(f => f.frequence === 'tres_frequent' || f.frequence === 'frequent')) return 'frequents'
+  if (effets.some(f => !f.frequence || f.frequence === 'indeterminee')) return 'non_precisee'
+  return 'peu_frequents'
 }

@@ -114,3 +114,13 @@ test('voies EDQM de la fiche et liste vide par défaut', () => {
   const v = ficheMobile({ ...base, lang: 'ar', voies: [{ code: '20053000', fr: 'Voie orale', en: 'Oral use', ar: 'عن طريق الفم', ar_relu: true } as any] })
   assert.deepEqual(v.medicament.voies_edqm, [{ code: '20053000', libelle: 'عن طريق الفم' }])
 })
+
+test('RCP sans épinglage : l\'app reçoit toutes les contre-indications, pas seulement les premières doses', () => {
+  const f = (id: number, type: string, x = {}) => ({ id, type, section: '4', page: 1, libelle: `${type} ${id}`, gravite: null, cible_type: null, cible: null, population: null, ...x })
+  const faits = [...[1, 2, 3, 4, 5, 6, 7].map(i => f(i, 'dose', { population: 'adulte' })), ...[8, 9, 10, 11].map(i => f(i, 'contre_indication')),
+    f(12, 'grossesse', { gravite: 'contre_indiquee' }), f(13, 'interaction', { gravite: 'precaution' })]
+  const vus = (x: any[]) => rcpMobile({ ...rcp, faits: x } as any, 'fr')!.faits.filter(y => y.epingle).map(y => y.libelle)
+  assert.deepEqual(vus(faits), ['dose 1', 'contre_indication 8', 'contre_indication 9', 'contre_indication 10', 'contre_indication 11', 'grossesse 12'])
+  // choix de l'admin : respecté tel quel
+  assert.deepEqual(vus(faits.map(x => (x.id === 9 ? { ...x, epingle: true } : x))), ['contre_indication 9'])
+})
