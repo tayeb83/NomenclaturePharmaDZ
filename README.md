@@ -237,7 +237,7 @@ Tests : `npm run test:demandes`.
 - Langue d'une page : `langueDuChemin` (`lib/i18n.ts`) ; un article arabe a un slug terminé par `-ar`.
 
 ### 💬 Messages des visiteurs (`sql/51_avis.sql`)
-- Bouton « Votre avis » (`components/avis/`, toutes les pages sauf l'admin ; dans la barre du bas sur les fiches en mobile) et page `/contact` :
+- Accès : menu du haut, encadré avant le pied de page (`AvisAcces.tsx`) et bouton « Votre avis » au bord de l'écran (`components/avis/`, toutes les pages sauf l'admin ; dans la barre du bas sur les fiches en mobile) et page `/contact` :
   idée, erreur, critique ou autre, e-mail facultatif, page et titre de la fiche joints. Lecture dans `/admin/avis`, compteur dans le menu et le tableau de bord.
 - Protection : champ piège, même origine, 10 envois par heure et par IP (IP jamais enregistrée). Effacement après 12 mois (cron `training-purge`).
 - Mise en route : `psql "$DATABASE_URL" -f sql/51_avis.sql`. Tests : `npm run test:avis`.
