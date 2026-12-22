@@ -1014,7 +1014,7 @@ psql "$DATABASE_URL" -f sql/49_rcp_indications.sql
 ```
 
 **Codes CIM-11** (`sql/50_cim11.sql`) : dans `/admin/rcp`, chaque indication ou contre-indication peut recevoir un ou
-plusieurs codes, avec une relation (≡ exacte, ⊃ plus large, ≈ proche). Un code proposé reste dans l'admin ; il ne s'affiche
+plusieurs codes, avec une relation (≡ exacte, ⊃ plus large, ≈ proche). On cherche par mots, ou on saisit un code connu, même absent des propositions. Un code proposé reste dans l'admin ; il ne s'affiche
 sur la fiche qu'une fois validé avec un nom. Corriger le libellé d'un fait remet ses codes à valider. Titres fr et ar de l'OMS,
 non modifiés (CC BY-ND 3.0 IGO). La CIM-10 (table de passage de l'OMS) n'est visible que dans l'admin.
 

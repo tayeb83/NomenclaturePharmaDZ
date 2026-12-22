@@ -31,6 +31,8 @@ export function CodesCim11({ fait, codes, reviewer, onChange }: { fait: AdminFai
   const [open, setOpen] = useState(false)
   // premier terme du libellé : « Fièvre, en particulier… » → « Fièvre » (le reste brouille la recherche)
   const [texte, setTexte] = useState(() => fait.libelle.split(/[,;:(]/)[0].trim() || fait.libelle)
+  /** code saisi à la main : prioritaire sur la recherche par mots */
+  const [saisie, setSaisie] = useState('')
   const [relation, setRelation] = useState<Relation>('exact')
   const [resultats, setResultats] = useState<ResultatCim11[] | null>(null)
   const [msg, setMsg] = useState('')
@@ -39,16 +41,18 @@ export function CodesCim11({ fait, codes, reviewer, onChange }: { fait: AdminFai
   useEffect(() => {
     if (!open) return
     const ctrl = new AbortController()
+    const params = saisie.trim() ? `cim11_code=${encodeURIComponent(saisie.trim())}` : `cim11=${encodeURIComponent(texte.slice(0, 200))}`
+    setResultats(null); setMsg('')
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/admin/rcp?cim11=${encodeURIComponent(texte.slice(0, 200))}`, { signal: ctrl.signal })
+        const res = await fetch(`/api/admin/rcp?${params}`, { signal: ctrl.signal })
         const json = await res.json()
         if (!res.ok) throw new Error(json.error || 'Recherche impossible.')
         setResultats(json.resultats)
       } catch (e: any) { if (e.name !== 'AbortError') setMsg(e.message) }
     }, 300)
     return () => { clearTimeout(t); ctrl.abort() }
-  }, [open, texte])
+  }, [open, texte, saisie])
 
   async function agir(op: string, body: Record<string, unknown>) {
     setBusy(true); setMsg('')
@@ -85,11 +89,26 @@ export function CodesCim11({ fait, codes, reviewer, onChange }: { fait: AdminFai
       {open && (
         <div style={{ display: 'grid', gap: 6, background: '#f5f7ff', borderRadius: 8, padding: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input style={{ ...champ, flex: '1 1 240px' }} value={texte} maxLength={200} onChange={e => setTexte(e.target.value)} aria-label="Rechercher dans la CIM-11" placeholder="céphalée, صداع ou MB4D" />
+            <label style={{ fontSize: 12, fontWeight: 600, display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+              Je connais le code
+              <input style={{ ...champ, width: 120, fontFamily: 'ui-monospace, monospace', textTransform: 'uppercase' }} value={saisie} maxLength={12} autoCapitalize="characters" spellCheck={false}
+                onChange={e => setSaisie(e.target.value)} placeholder="MG3Z" />
+            </label>
+            {saisie && <button type="button" style={btn()} onClick={() => setSaisie('')}>Revenir à la recherche par mots</button>}
+            <a href="https://icd.who.int/browse/latestrelease/mms/fr" target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 12 }}>Trouver un code sur le site de l'OMS ↗</a>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input style={{ ...champ, flex: '1 1 240px', opacity: saisie ? 0.5 : 1 }} disabled={!!saisie} value={texte} maxLength={200} onChange={e => setTexte(e.target.value)} aria-label="Rechercher dans la CIM-11" placeholder="ou chercher par mots : céphalée, صداع" />
             <label style={{ fontSize: 12 }}>Relation {choixRelation(relation, setRelation)}</label>
           </div>
           <span style={{ fontSize: 11.5, color: '#64748b' }}>≡ même notion · ⊃ le code couvre plus que le RCP · ≈ code voisin. La recherche porte sur les titres seulement : essayez aussi le terme médical (« myalgie »).</span>
-          {resultats && !resultats.length && <span style={{ fontSize: 12.5 }}>Aucun titre trouvé.</span>}
+          {resultats && !resultats.length && (
+            <span role="status" style={{ fontSize: 12.5 }}>
+              {saisie.trim()
+                ? `Aucun code « ${saisie.trim().toUpperCase()} » dans la CIM-11 importée. Vérifiez la saisie ; les extensions (X…), le fonctionnement (V…) et la médecine traditionnelle ne sont pas importés.`
+                : 'Aucun titre trouvé.'}
+            </span>
+          )}
           <div style={{ maxHeight: 260, overflowY: 'auto', display: 'grid', gap: 4 }}>
             {(resultats ?? []).map(r => {
               const deja = codes.some(c => c.code === r.code)

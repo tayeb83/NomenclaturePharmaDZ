@@ -6,13 +6,13 @@ import {
   AdminError, addFait, appliquerTraductionsAr, createReference, getRattachement, idFait, importFaitsIa, searchMedicaments, setRattachement, updateFaitsMasse, fichesDeDcis, getReglagesAdmin, isUuid, listDocuments, listFaits, publishDrafts,
   searchDcis, setDocumentFlags, setLaboratoireFlags, setLiensReference, setReglage, tablesState, updateFait,
 } from '@/lib/rcp-admin'
-import { ajouterCode, changerRelation, chercherCim11, listCodes, retirerCode, validerCode } from '@/lib/cim11-admin'
+import { ajouterCode, changerRelation, chercherCim11, chercherParCode, listCodes, retirerCode, validerCode } from '@/lib/cim11-admin'
 
 const unauthorized = () => NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
 
 /**
  * Sans paramètre : interrupteurs et liste des RCP. Avec ?rcp=<uuid> : les faits d'un RCP.
- * ?cim11=<texte ou code> : recherche dans la CIM-11.
+ * ?cim11=<texte ou code> : recherche dans la CIM-11 ; ?cim11_code=<code> : code entier ou début de code.
  * ?dcis=<texte> : substances de la nomenclature ; ?fiches=DCI1|DCI2 : leurs fiches (RCP de référence).
  */
 export async function GET(request: NextRequest) {
@@ -30,6 +30,7 @@ export async function GET(request: NextRequest) {
       ])
       return NextResponse.json({ faits, codes })
     }
+    if (params.has('cim11_code')) return NextResponse.json({ resultats: tables.cim11 ? await chercherParCode(params.get('cim11_code') ?? '') : [] })
     if (params.has('cim11')) return NextResponse.json({ resultats: tables.cim11 ? await chercherCim11(params.get('cim11') ?? '') : [] })
     if (params.has('dcis')) return NextResponse.json({ dcis: await searchDcis(params.get('dcis') ?? '') })
     if (params.has('medicaments')) return NextResponse.json({ medicaments: await searchMedicaments(params.get('medicaments') ?? '') })
