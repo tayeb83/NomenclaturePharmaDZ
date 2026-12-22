@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { SECTION_PAR_TYPE, analyserImportIa, analyserTraductionsAr, porteeParDefaut, promptIa, promptTraductionAr, type ImportAnalyse, type TraductionAnalyse } from '@/lib/rcp-reference'
+import { SECTION_PAR_TYPE, analyserImportIa, analyserTraductionsAr, indicationsSeules, porteeParDefaut, promptIa, promptIndications, promptTraductionAr, type ImportAnalyse, type TraductionAnalyse } from '@/lib/rcp-reference'
 import type { FaitType } from '@/lib/rcp-core'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
@@ -467,7 +467,16 @@ type DocIa = { rcp_id: string; nom_commercial: string; laboratoire_anpp: string 
  * Import des faits préparés par une IA externe : 1. copier le prompt (avec le PDF),
  * 2. coller la réponse JSON, aperçu contrôlé, 3. importer en brouillon.
  */
-export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?: number; onImported: () => void }) {
+export function ImportIa({ doc, nbAuto = 0, indications = true, parSubstance = false, onImported }: {
+  doc: DocIa
+  nbAuto?: number
+  /** sql/49 appliqué */
+  indications?: boolean
+  /** RCP rattaché à une substance entière : un fait de portée « produit » n'y est jamais affiché */
+  parSubstance?: boolean
+  onImported: () => void
+}) {
+  const [mode, setMode] = useState<'tout' | 'indications'>('tout')
   const [rejeterAuto, setRejeterAuto] = useState(true)
   const [open, setOpen] = useState(false)
   const [texte, setTexte] = useState('')
@@ -476,7 +485,10 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const prompt = useMemo(() => promptIa({ nom_commercial: doc.nom_commercial, laboratoire: doc.laboratoire_anpp, version_texte: doc.version_texte, dcis: doc.dcis }), [doc])
+  const prompt = useMemo(
+    () => (mode === 'indications' ? promptIndications : promptIa)({ nom_commercial: doc.nom_commercial, laboratoire: doc.laboratoire_anpp, version_texte: doc.version_texte, dcis: doc.dcis }),
+    [doc, mode],
+  )
   const analyse = useMemo<{ ok: ImportAnalyse | null; err: string }>(() => {
     if (!texte.trim()) return { ok: null, err: '' }
     try { return { ok: analyserImportIa(texte), err: '' } } catch (e: any) { return { ok: null, err: e.message } }
@@ -490,7 +502,7 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
   async function importer() {
     setBusy(true); setMsg('')
     try {
-      const json = await post({ action: 'importer_ia', rcp: doc.rcp_id, json: texte, rejeter_auto: nbAuto > 0 && rejeterAuto })
+      const json = await post({ action: 'importer_ia', rcp: doc.rcp_id, json: texte, rejeter_auto: proposerRejet && rejeterAuto })
       setMsg(`${json.ajoutes} fait(s) ajouté(s) en brouillon${json.doublons ? `, ${json.doublons} déjà présent(s)` : ''}${json.erreurs?.length ? `, ${json.erreurs.length} écarté(s)` : ''}${json.rejetes_auto ? `, ${json.rejetes_auto} ancien(s) fait(s) automatique(s) rejeté(s)` : ''}. Relisez-les ci-dessous avant de publier.`)
       setTexte(''); onImported()
     } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
@@ -505,6 +517,9 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
   }
 
   const ok = analyse.ok
+  // un import d'indications seules ne remplace pas les doses et interactions extraites par script
+  const proposerRejet = nbAuto > 0 && !!ok && !indicationsSeules(ok.faits)
+  const nbProduit = ok?.faits.filter(f => f.portee === 'produit').length ?? 0
   return (
     <div style={{ ...box, background: '#f5f7ff', borderColor: '#c7d2fe', display: 'grid', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -514,6 +529,14 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
 
       <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
         <div><strong>1.</strong> Copiez le prompt et donnez-le à l'IA (Claude, ChatGPT…) avec le PDF du RCP.</div>
+        {indications && (
+          <div role="group" aria-label="Contenu du prompt" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {([['tout', 'Tous les faits'], ['indications', 'Indications seules (4.1), fr + ar']] as const).map(([v, l]) => (
+              <button key={v} type="button" aria-pressed={mode === v} style={pill(mode === v)} onClick={() => { setMode(v); setCopie('') }}>{l}</button>
+            ))}
+            {mode === 'indications' && <span style={{ color: '#475569' }}>Pour compléter un RCP déjà traité : les autres faits ne changent pas.</span>}
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button style={btn('#3730a3', 'white', '#3730a3')} onClick={copier}>📋 Copier le prompt</button>
           <a href={doc.pdf_url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', fontSize: 13 }}>Ouvrir le RCP officiel ↗</a>
@@ -571,7 +594,13 @@ export function ImportIa({ doc, nbAuto = 0, onImported }: { doc: DocIa; nbAuto?:
               </tbody>
             </table>
           </div>
-          {nbAuto > 0 && (
+          {parSubstance && nbProduit > 0 && (
+            <p role="note" style={{ margin: 0, fontSize: 13, color: '#92400e' }}>
+              {nbProduit} fait(s) de portée « produit » : ce RCP vaut pour une substance entière, ils ne s'afficheront sur aucune fiche.
+              Rattachez le RCP à des médicaments, ou remplacez "produit" par "substance" dans le JSON si l'information vaut pour tous.
+            </p>
+          )}
+          {proposerRejet && (
             <label style={{ fontSize: 13, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 6, padding: '6px 10px' }}>
               <input type="checkbox" checked={rejeterAuto} onChange={e => setRejeterAuto(e.target.checked)} />{' '}
               Rejeter les {nbAuto} fait(s) extraits automatiquement de ce RCP (ils doublent souvent ceux de l'IA ; rien n'est supprimé)

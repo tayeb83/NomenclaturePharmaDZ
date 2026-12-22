@@ -282,7 +282,7 @@ export function RcpAdminClient() {
                     </div>
                     {tables.reference && (
                       <div style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
-                        <ImportIa key={doc.rcp_id} doc={doc} nbAuto={faits.filter(f => f.auto && f.status !== 'rejete').length} onImported={() => { load(); loadFaits(doc.rcp_id) }} />
+                        <ImportIa key={doc.rcp_id} doc={doc} indications={!!tables.indications} parSubstance={doc.origine === 'reference' && !doc.nb_fiches} nbAuto={faits.filter(f => f.auto && f.status !== 'rejete').length} onImported={() => { load(); loadFaits(doc.rcp_id) }} />
                         {tables.carte && faits.length === 0 && (
                           <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>🌐 La traduction arabe avec une IA sera proposée ici dès que ce RCP aura des faits.</p>
                         )}
