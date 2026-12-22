@@ -35,3 +35,6 @@ __pycache__/
 
 # Training : e-mails de dev (contiennent des liens de connexion)
 .training-outbox/
+
+# Relevé et PDF du portail ANPP : usage local, jamais republiés
+/rcp_rapprochement/
