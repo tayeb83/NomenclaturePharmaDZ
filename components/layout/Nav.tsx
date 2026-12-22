@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
+import { AvisLien } from '@/components/avis/AvisAcces'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 
 type NavLink = {
@@ -192,10 +193,14 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
               </li>
             )
           })}
+          <li className="site-nav-item av-menu">
+            <AvisLien className="av-or" onOuvrir={close}>💬 {lang === 'ar' ? 'رأيكم' : 'Votre avis'}</AvisLien>
+          </li>
         </ul>
 
         {/* Right side */}
         <div className="site-nav-right">
+          <AvisLien className="av-or av-nav">💬 {lang === 'ar' ? 'رأيكم' : 'Votre avis'}</AvisLien>
           <LanguageSwitcher />
         </div>
       </div>

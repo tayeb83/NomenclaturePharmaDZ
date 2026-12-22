@@ -10,6 +10,7 @@ import { PageVisitTracker } from '@/components/analytics/PageVisitTracker'
 import { getCachedStats } from '@/lib/medicament-cache'
 import { isAdminSessionValid } from '@/lib/admin-auth'
 import { cookies, headers } from 'next/headers'
+import { AvisBande } from '@/components/avis/AvisAcces'
 import { AvisWidget } from '@/components/avis/AvisWidget'
 import { langueDuChemin, getDir, isLang } from '@/lib/i18n'
 
@@ -150,6 +151,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="main-content">
             {children}
           </main>
+          <AvisBande />
           <Footer />
           <AvisWidget />
           <PWAManager />

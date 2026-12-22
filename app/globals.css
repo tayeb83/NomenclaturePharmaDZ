@@ -1726,9 +1726,18 @@ html[lang="ar"] [data-pub]:has(ins.adsbygoogle[data-ad-status="filled"])::before
 @media print { [data-pub] { display: none !important; } }
 
 /* ─── Messages des visiteurs : bouton « Votre avis », panneau, formulaire (components/avis) ─── */
-.av-bouton { position: fixed; inset-inline-end: 0; top: 58%; z-index: 45; display: grid; justify-items: center; gap: 2px; max-width: 62px; border: 2px solid var(--brass); border-inline-end: 0; border-start-start-radius: 12px; border-end-start-radius: 12px; background: var(--navy); color: #fff; padding: 9px 9px 10px; font: 700 14.5px/1.15 var(--font-body); text-align: center; cursor: pointer; box-shadow: 0 6px 16px rgba(18,35,63,.3); }
-.av-bouton:hover { background: var(--blue); }
-.av-bouton span { font-size: 19px; }
+.av-bouton { position: fixed; inset-inline-end: 0; top: 55%; z-index: 45; display: grid; justify-items: center; gap: 3px; width: 78px; border: 2px solid #fff; border-inline-end: 0; border-start-start-radius: 14px; border-end-start-radius: 14px; background: #f2c14e; color: var(--navy); padding: 11px 8px 12px; font: 800 16.5px/1.15 var(--font-body); text-align: center; cursor: pointer; box-shadow: 0 4px 18px rgba(18,35,63,.38); }
+.av-bouton:hover, .av-or:hover { background: #ffd36b; color: var(--navy); }
+.av-bouton span { font-size: 25px; line-height: 1; }
+.av-or { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 46px; border-radius: 999px; background: #f2c14e; color: var(--navy); padding: 8px 22px; font: 800 17px/1.2 var(--font-body); text-decoration: none; white-space: nowrap; }
+.av-or:focus-visible { outline: 3px solid #7aa7e8; outline-offset: 2px; }
+.av-nav { min-height: 36px; padding: 5px 14px; font-size: 15.5px; }
+.av-menu { display: none; }
+.av-bande { display: flex; align-items: center; justify-content: space-between; gap: 18px 32px; max-width: 1100px; margin: 36px auto; padding: 22px 26px; background: #fff; border: 1px solid #efe4c8; border-inline-start: 6px solid var(--brass); border-radius: 14px; box-shadow: var(--shadow); }
+.av-bande h2 { font: 700 25px/1.25 var(--font-display); color: var(--navy); margin: 0 0 2px; }
+.av-bande p { margin: 0; font-size: 16.5px; color: var(--slate-600); }
+@media (max-width: 1140px) { .av-bande { margin-inline: 16px; } }
+@media (max-width: 960px) { .av-nav { display: none; } }
 .av-panneau { position: fixed; inset-inline-end: 18px; bottom: 18px; z-index: 10000; width: 410px; max-width: calc(100vw - 36px); max-height: calc(100vh - 36px); overflow-y: auto; background: #fff; border: 1px solid var(--slate-200); border-top: 4px solid var(--brass); border-radius: 14px; padding: 18px; box-shadow: 0 14px 40px rgba(18,35,63,.32); }
 .av-panneau:focus { outline: none; }
 .av-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
@@ -1767,9 +1776,13 @@ html[lang="ar"] [data-pub]:has(ins.adsbygoogle[data-ad-status="filled"])::before
 .av-page .av-mail { margin: 18px 0; font-size: 16px; }
 .av-page .av-miph { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 14px 16px; color: #78350f; font-size: 14.5px; margin: 0; }
 @media (max-width: 768px) {
-  .av-bouton { font-size: 12.5px; padding: 7px 4px; max-width: 44px; }
+  .av-bouton { top: auto; bottom: calc(var(--bas-bandeau, 0px) + 14px); width: 60px; font-size: 14px; padding: 9px 4px 10px; }
+  .av-bouton span { font-size: 22px; }
+  .av-menu { display: block; padding: 10px 12px; }
+  .av-menu .av-or { width: 100%; }
+  .av-bande { flex-direction: column; align-items: stretch; padding: 18px; }
   .av-panneau { inset-inline: 0; bottom: 0; width: auto; max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
   .av-carte { padding: 16px; }
   body:has(.fs-barre) .av-bouton { display: none; } /* sur une fiche, le bouton est dans la barre du bas */
 }
-@media print { .av-bouton, .av-panneau { display: none; } }
+@media print { .av-bouton, .av-panneau, .av-bande { display: none; } }
