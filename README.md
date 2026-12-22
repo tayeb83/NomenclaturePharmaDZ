@@ -945,8 +945,10 @@ Chaque fiche peut afficher un lien vers le **RCP officiel** publié par l'ANPP, 
 leur page et la source. DwaDZ ne copie aucun RCP : seule l'adresse du PDF est conservée.
 
 ```bash
+# 0. Relever la liste du portail et télécharger tous les PDF (reprend où il s'est arrêté ; dossier ignoré par git)
+python scripts/lister_rcp_anpp.py --pdfs
 # 1. Rapprocher la liste du portail de la nomenclature (essai : rien n'est écrit en base)
-DATABASE_URL=... python scripts/match_rcp_anpp.py resultats.json --db --download
+DATABASE_URL=... python scripts/match_rcp_anpp.py rcp_rapprochement/resultats.json --db
 # 2. Importer les rattachements (sql/26 d'abord) ; sans --apply : essai à blanc
 psql "$DATABASE_URL" -f sql/26_rcp_anpp.sql
 DATABASE_URL=... python scripts/import_rcp_links.py rcp_rapprochement/rapprochement.csv --apply
