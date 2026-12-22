@@ -50,8 +50,18 @@ ALTER TABLE rcp_faits DROP CONSTRAINT IF EXISTS rcp_faits_portee_check;
 ALTER TABLE rcp_faits ADD CONSTRAINT rcp_faits_portee_check CHECK (portee IN ('substance', 'produit'));
 
 ALTER TABLE rcp_faits ALTER COLUMN type TYPE VARCHAR(18);
-ALTER TABLE rcp_faits DROP CONSTRAINT IF EXISTS rcp_faits_type_check;
-ALTER TABLE rcp_faits ADD CONSTRAINT rcp_faits_type_check
-  CHECK (type IN ('dose', 'interaction', 'contre_indication', 'grossesse', 'conduite', 'rein', 'effet', 'conseil'));
+-- Rejouer ce fichier après sql/49 (type 'indication') ne doit pas restreindre la liste.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'rcp_faits_type_check' AND conrelid = 'rcp_faits'::regclass
+      AND pg_get_constraintdef(oid) LIKE '%''indication''%'
+  ) THEN
+    ALTER TABLE rcp_faits DROP CONSTRAINT IF EXISTS rcp_faits_type_check;
+    ALTER TABLE rcp_faits ADD CONSTRAINT rcp_faits_type_check
+      CHECK (type IN ('dose', 'interaction', 'contre_indication', 'grossesse', 'conduite', 'rein', 'effet', 'conseil'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_rcp_documents_reference ON rcp_documents (rcp_id) WHERE origine = 'reference';

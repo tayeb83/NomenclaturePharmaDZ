@@ -1003,6 +1003,16 @@ fourni par l'IA, affiché sur le site en arabe ; sans traduction, le libellé fr
 psql "$DATABASE_URL" -f sql/44_rcp_carte.sql
 ```
 
+**Indications** (`sql/49_rcp_indications.sql`) : type de fait `indication` (rubrique 4.1), saisi dans l'admin ou fourni par
+l'IA, relu comme les autres. Elles s'affichent en tête de carte, toujours visibles, avec la population si le RCP la précise.
+Portée `produit` par défaut : une indication change avec le dosage, la forme ou le pays. Sur un RCP rattaché à une substance
+entière, elle ne s'affiche donc que si l'admin choisit la portée `substance`. Dans l'app mobile, la ligne commence par
+« Indiqué : ». Les scripts d'extraction automatique ne lisent pas la rubrique 4.1.
+
+```bash
+psql "$DATABASE_URL" -f sql/49_rcp_indications.sql
+```
+
 ## Navigation par classe thérapeutique (ATC)
 
 Pages `/classes-therapeutiques` (les 14 groupes anatomiques) et `/classes-therapeutiques/[code]` (drill-down niveau 1 → 5, avec fil d'Ariane, sous-classes et DCI de la nomenclature mappées). Les codes ATC des fiches médicaments sont cliquables vers ces pages.
