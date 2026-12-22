@@ -14,14 +14,15 @@ async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
 
 const count = async (sql: string) => Number((await query<{ n: string }>(sql))[0]?.n ?? 0)
 
-export type SidebarCounts = { trainingPending: number; gardeReports: number }
+export type SidebarCounts = { trainingPending: number; gardeReports: number; avisNouveaux: number }
 
 export async function getSidebarCounts(): Promise<SidebarCounts> {
-  const [trainingPending, gardeReports] = await Promise.all([
+  const [trainingPending, gardeReports, avisNouveaux] = await Promise.all([
     safe(() => count(`SELECT COUNT(*) AS n FROM training_users WHERE status = 'pending'`)),
     safe(() => count(`SELECT COUNT(*) AS n FROM garde_reports WHERE status = 'nouveau'`)),
+    safe(() => count(`SELECT COUNT(*) AS n FROM avis_messages WHERE statut = 'nouveau'`)),
   ])
-  return { trainingPending: trainingPending ?? 0, gardeReports: gardeReports ?? 0 }
+  return { trainingPending: trainingPending ?? 0, gardeReports: gardeReports ?? 0, avisNouveaux: avisNouveaux ?? 0 }
 }
 
 export type DashboardData = {
@@ -38,7 +39,7 @@ export type DashboardData = {
   gardeNoGps: number | null
   trainingApproved: number | null
   trainingNew7d: number | null
-  todo: { trainingPending: number | null; gardeReports: number | null; socialDrafts: number | null; questionsDraft: number | null }
+  todo: { avisNouveaux: number | null; trainingPending: number | null; gardeReports: number | null; socialDrafts: number | null; questionsDraft: number | null }
 }
 
 const TZ = 'Africa/Algiers'
@@ -79,7 +80,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     ),
   ])
 
-  const [visitsByDay, visitsPrev, medicaments, version, gardeTotal, gardeNoGps, trainingApproved, trainingNew7d, trainingPending, gardeReports, socialDrafts, questionsDraft] =
+  const [visitsByDay, visitsPrev, medicaments, version, gardeTotal, gardeNoGps, trainingApproved, trainingNew7d, trainingPending, gardeReports, socialDrafts, questionsDraft, avisNouveaux] =
     await Promise.all([
       safe(() =>
         query<{ day: string; n: number }>(
@@ -109,6 +110,7 @@ export async function getDashboardData(): Promise<DashboardData> {
       safe(() => count(`SELECT COUNT(*) AS n FROM garde_reports WHERE status = 'nouveau'`)),
       safe(() => count(`SELECT COUNT(*) AS n FROM social_content_queue WHERE statut = 'draft'`)),
       safe(() => count(`SELECT COUNT(*) AS n FROM training_questions WHERE status = 'draft'`)),
+      safe(() => count(`SELECT COUNT(*) AS n FROM avis_messages WHERE statut = 'nouveau'`)),
     ])
   return {
     visitsByDay, visitsPrev, medicaments,
@@ -116,6 +118,6 @@ export async function getDashboardData(): Promise<DashboardData> {
     today: audienceToday,
     topPages7d,
     topSearches7d, version, gardeTotal, gardeNoGps, trainingApproved, trainingNew7d,
-    todo: { trainingPending, gardeReports, socialDrafts, questionsDraft },
+    todo: { avisNouveaux, trainingPending, gardeReports, socialDrafts, questionsDraft },
   }
 }

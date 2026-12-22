@@ -10,6 +10,7 @@ import { PageVisitTracker } from '@/components/analytics/PageVisitTracker'
 import { getCachedStats } from '@/lib/medicament-cache'
 import { isAdminSessionValid } from '@/lib/admin-auth'
 import { cookies, headers } from 'next/headers'
+import { AvisWidget } from '@/components/avis/AvisWidget'
 import { langueDuChemin, getDir, isLang } from '@/lib/i18n'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
@@ -150,6 +151,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {children}
           </main>
           <Footer />
+          <AvisWidget />
           <PWAManager />
           <PageVisitTracker />
         </LanguageProvider>

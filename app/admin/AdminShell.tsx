@@ -39,7 +39,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     ],
   },
   { title: 'Abonnements', items: [{ label: 'Graphes & PDF', href: '/admin/graphe', adminOnly: true }] },
-  { title: 'Communication', items: [{ label: 'Demandes de médicaments', href: '/admin/demandes' }, { label: 'Articles', href: '/admin/articles' }, { label: 'Publications Facebook', href: '/admin/social' }, { label: 'Vidéos', href: '/admin/videos' }] },
+  { title: 'Communication', items: [{ label: 'Messages des visiteurs', href: '/admin/avis', badge: 'avisNouveaux' }, { label: 'Demandes de médicaments', href: '/admin/demandes' }, { label: 'Articles', href: '/admin/articles' }, { label: 'Publications Facebook', href: '/admin/social' }, { label: 'Vidéos', href: '/admin/videos' }] },
   { title: 'Administration', items: [{ label: 'Comptes admin', href: '/admin/comptes', adminOnly: true }] },
 ]
 

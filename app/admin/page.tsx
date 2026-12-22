@@ -64,6 +64,7 @@ export default async function AdminPage() {
   const isEditor = session.role === 'editor'
 
   const todo = [
+    { label: 'Messages des visiteurs', n: d.todo.avisNouveaux, href: '/admin/avis', sub: 'à lire', tone: 'in' },
     { label: 'Demandes d’accès Training', n: d.todo.trainingPending, href: '/admin/training', sub: 'en attente', tone: 'wa' },
     { label: 'Signalements de garde', n: d.todo.gardeReports, href: '/admin/garde/signalements', sub: 'à vérifier', tone: 'bad' },
     { label: 'Publications Facebook', n: d.todo.socialDrafts, href: '/admin/social', sub: 'brouillons', tone: 'in' },

@@ -1,6 +1,8 @@
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTraining } from '@/lib/training'
+import { query } from '@/lib/db'
+import { purgerAvis } from '@/lib/avis'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,9 +19,11 @@ export async function GET(req: NextRequest) {
   if (!isValidBearerToken(req.headers.get('authorization'), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
   }
+  // Indépendant de Training : une erreur d'un côté n'empêche pas l'autre purge.
+  const avis = await purgerAvis(query).catch((err: Error) => { console.error('[purge avis]', err.message); return null })
   try {
     const purged = await getTraining().purgeRetention()
-    return NextResponse.json({ ok: true, purged })
+    return NextResponse.json({ ok: true, purged, avis })
   } catch (err) {
     console.error('[api/cron/training-purge]', (err as Error).message)
     return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 })

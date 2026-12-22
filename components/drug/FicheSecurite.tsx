@@ -1,5 +1,6 @@
 'use client'
 
+import { EVENEMENT_AVIS } from '@/components/avis/AvisWidget'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { pickLang, type Lang } from '@/lib/i18n'
@@ -216,6 +217,9 @@ export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, 
               🩺 {allergies.total} {t(lang, 'allergies', 'حساسيات')}
             </button>
           )}
+          <button type="button" className="fs-pill" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event(EVENEMENT_AVIS))}>
+            💬 {t(lang, 'Votre avis', 'رأيكم')}
+          </button>
         </div>
       )}
     </div>
