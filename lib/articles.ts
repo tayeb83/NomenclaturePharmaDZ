@@ -20,6 +20,8 @@ export interface Article {
   tags: string[]
   /** vignette du visuel de partage : fichier PNG sous assets/articles/ (sans elle, le visuel n'a que le titre) */
   image?: string
+  /** visuel de partage 1200×630 déjà prêt (PNG sous /public), à la place du visuel calculé : utile en arabe avec des mots latins */
+  visuelPartage?: string
   /** articles publiés depuis l'admin : image de couverture (https), version dans l'autre langue, source d'origine */
   imageUrl?: string
   translationSlug?: string
@@ -88,10 +90,12 @@ import { ARTICLES_APPLICATION } from './articles-application'
 import { ARTICLES_OCTOBRE_2026 } from './articles-octobre-2026'
 import { ARTICLES_FORMULES_CHIMIQUES } from './articles-formules-chimiques'
 import { ARTICLES_GOOGLE_PLAY } from './articles-google-play'
+import { ARTICLES_CIM11 } from './articles-cim11'
 
 export const ARTICLES: Article[] = [
   // en tête : nouveauté mise en avant sur l'accueil (getFeaturedArticles prend les premiers)
   ...ARTICLES_GOOGLE_PLAY,
+  ...ARTICLES_CIM11,
   ...ARTICLES_FORMULES_CHIMIQUES,
   ...ARTICLES_OCTOBRE_2026,
   ...ARTICLES_APPLICATION,

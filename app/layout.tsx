@@ -10,7 +10,7 @@ import { PageVisitTracker } from '@/components/analytics/PageVisitTracker'
 import { getCachedStats } from '@/lib/medicament-cache'
 import { isAdminSessionValid } from '@/lib/admin-auth'
 import { cookies, headers } from 'next/headers'
-import { getDir, isLang } from '@/lib/i18n'
+import { langueDuChemin, getDir, isLang } from '@/lib/i18n'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
 
@@ -90,9 +90,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // verrait un <html lang> incohérent avec le contenu qu'il vient d'indexer.
   const headerStore = await headers()
   const pathname = headerStore.get('x-pathname') || ''
-  const initialLang = pathname.startsWith('/ar/') || pathname === '/ar'
-    ? 'ar'
-    : (isLang(cookieLang) ? cookieLang : 'fr')
+  const initialLang = langueDuChemin(pathname) ?? (isLang(cookieLang) ? cookieLang : 'fr')
 
   const jsonLd = {
     '@context': 'https://schema.org',
