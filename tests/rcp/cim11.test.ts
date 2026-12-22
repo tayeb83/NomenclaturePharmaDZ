@@ -3,7 +3,7 @@ import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { commeCode, lienCim11, motsRecherche, normaliserCim11 } from '../../lib/cim11.ts'
+import { commeCode, debutDeCode, lienCim11, motsRecherche, normaliserCim11 } from '../../lib/cim11.ts'
 import { fetchRcpForFiche, type QueryFn } from '../../lib/rcp-core.ts'
 
 const lire = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
@@ -14,7 +14,10 @@ test('normalisation : même résultat que scripts/import_cim11.py', () => {
 
 test('recherche : mots utiles, codes, liens OMS', () => {
   assert.deepEqual(motsRecherche('Douleurs dentaires, enfant dès 3 mois'), ['douleur', 'dentaire'])
+  assert.deepEqual(motsRecherche('Douleurs légères à modérées'), ['douleur'])
   assert.deepEqual(motsRecherche('الصداع'), ['صداع'])
+  assert.equal(debutDeCode(' mg3 '), 'MG3')
+  assert.equal(debutDeCode('MG%'), null)
   assert.equal(commeCode(' 8a80.0 '), '8A80.0')
   assert.equal(commeCode('fievre'), null)
   assert.equal(lienCim11('http://id.who.int/icd/release/11/mms/669367341/unspecified', '2026-01'), 'https://icd.who.int/browse/2026-01/mms/fr#669367341/unspecified')
@@ -68,6 +71,12 @@ test('recherche en base : code, français, arabe ; résiduels après les autres'
   assert.deepEqual(await codes('الصداع'), ['MB4D'])
   assert.deepEqual(await codes('Fièvre, enfant dès 3 mois'), ['MG26'])
   assert.deepEqual(await codes("%_'"), [])
+  const { chercherParCode } = await import('../../lib/cim11-admin.ts')
+  const parCode = async (t: string) => (await chercherParCode(t)).map(r => r.code)
+  assert.deepEqual(await parCode('mb4d'), ['MB4D'])
+  assert.deepEqual(await parCode('8A80.'), ['8A80.0', '8A80.Z'])
+  assert.deepEqual(await parCode('8A8_'), [])
+  assert.deepEqual(await parCode('ZZ99'), [])
 })
 
 test('un code n\'est public qu\'une fois validé ; relation ou libellé modifié : à revalider', { skip }, async () => {

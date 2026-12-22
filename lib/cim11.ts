@@ -39,9 +39,16 @@ const MOTS_VIDES = new Set(('de du des la le les un une et ou en au aux par pour
 /** Mots utiles d'une recherche : normalisés, sans mots vides, pluriel français et article arabe retirés. */
 export function motsRecherche(texte: string): string[] {
   const mots = normaliserCim11(texte).split(' ')
-    .filter(m => m.length > 2 && !MOTS_VIDES.has(m) && !/^\d+$/.test(m))
+    .filter(m => m.length > 2 && !/^\d+$/.test(m))
     .map(m => (/^[a-z]{5,}[sx]$/.test(m) ? m.slice(0, -1) : m.startsWith('ال') && m.length > 4 ? m.slice(2) : m))
+    .filter(m => !MOTS_VIDES.has(m)) // après le pluriel : « légères » → « legere »
   return [...new Set(mots)].slice(0, 12)
+}
+
+/** Début de code saisi à la main (« mg3 », « 8A80. ») : majuscules, sans espaces ; null si ce n'en est pas un. */
+export function debutDeCode(texte: string): string | null {
+  const t = texte.replace(/\s+/g, '').toUpperCase()
+  return /^[0-9A-Z][0-9A-Z.]{1,9}$/.test(t) ? t : null
 }
 
 /** Le texte est-il un code CIM-11 (« MG26 », « 8a80.0 ») ? Renvoyé en majuscules. */

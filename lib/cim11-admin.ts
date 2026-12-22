@@ -3,7 +3,7 @@
  */
 
 import { query } from './db.ts'
-import { RELATIONS, TYPES_CODABLES, commeCode, motsRecherche, type CodeCim11, type Relation } from './cim11.ts'
+import { RELATIONS, TYPES_CODABLES, commeCode, debutDeCode, motsRecherche, type CodeCim11, type Relation } from './cim11.ts'
 import { AdminError } from './rcp-admin.ts'
 
 export type ResultatCim11 = Omit<CodeCim11, 'relation'> & { cim10_code: string | null; cim10_titre: string | null }
@@ -11,23 +11,31 @@ export type CodeAdmin = ResultatCim11 & {
   fait_id: string; relation: Relation; statut: 'propose' | 'valide'; valide_par: string | null; retire: boolean
 }
 
+const CHAMPS = 'code, titre_fr, titre_ar, uri, version, cim10_code, cim10_titre'
+
+/** Code saisi à la main, entier ou non : le code exact d'abord, puis ceux qui commencent pareil. */
+export async function chercherParCode(texte: string): Promise<ResultatCim11[]> {
+  const code = debutDeCode(texte.slice(0, 40))
+  if (!code) return []
+  return query<ResultatCim11>(
+    `SELECT ${CHAMPS} FROM cim11_codes WHERE NOT retire AND starts_with(code, $1) ORDER BY length(code), code LIMIT 50`, [code])
+}
+
 /**
  * Recherche par code ou par mots des titres fr et ar. Les titres qui contiennent le plus de
  * mots passent d'abord : un libellé entier de RCP donne donc déjà des pistes.
  */
 export async function chercherCim11(texte: string): Promise<ResultatCim11[]> {
-  const champs = 'code, titre_fr, titre_ar, uri, version, cim10_code, cim10_titre'
   const code = commeCode(texte.slice(0, 200))
   if (code) {
-    const rows = await query<ResultatCim11>(
-      `SELECT ${champs} FROM cim11_codes WHERE NOT retire AND (code = $1 OR code LIKE $1 || '%') ORDER BY length(code), code LIMIT 30`, [code])
+    const rows = await chercherParCode(code)
     if (rows.length) return rows
   }
   const mots = motsRecherche(texte.slice(0, 200))
   if (!mots.length) return []
   // mots normalisés : lettres et chiffres seulement, donc sans joker LIKE
   return query<ResultatCim11>(
-    `SELECT ${champs} FROM (
+    `SELECT ${CHAMPS} FROM (
        SELECT c.*, (SELECT COUNT(*) FROM unnest($1::text[]) m WHERE c.recherche LIKE '% ' || m || '%' OR c.recherche LIKE '% ال' || m || '%') AS n
        FROM cim11_codes c WHERE NOT retire
      ) x
