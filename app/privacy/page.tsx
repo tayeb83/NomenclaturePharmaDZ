@@ -52,6 +52,13 @@ const sections: { id?: string; title: string; content: React.ReactNode }[] = [
         </ul>
         <p>Ces données ne sont pas utilisées pour établir un profil médical de l’utilisateur.</p>
 
+        <h3>Messages envoyés à DwaDZ</h3>
+        <p>
+          Le bouton « Votre avis » et la page Contact enregistrent votre message, son type, sa langue, la page
+          concernée (sauf si vous la retirez) et, si vous la donnez, votre adresse e-mail, utilisée uniquement pour vous
+          répondre. N’y indiquez aucune information de santé personnelle.
+        </p>
+
         <h3>Mesure d’audience</h3>
         <p>
           Pour compter les visites sans cookie, le site calcule une empreinte anonyme valable une seule journée ;
@@ -153,6 +160,10 @@ const sections: { id?: string; title: string; content: React.ReactNode }[] = [
     title: '6. Conservation des données',
     content: (
       <>
+        <p>
+          Les messages envoyés par le bouton « Votre avis » ou la page Contact sont supprimés 12 mois après leur
+          dernier traitement, ou plus tôt sur demande.
+        </p>
         <p>La position de l’utilisateur n’est pas conservée par DwaDZ après le calcul ou l’ouverture de l’itinéraire.</p>
         <p>
           Les journaux techniques peuvent être conservés temporairement pour des raisons de sécurité, de
@@ -273,7 +284,7 @@ export default function PrivacyPage() {
         <section className="mb-4">
           <span className="badge bg-primary-subtle text-primary-emphasis mb-3">Confidentialité</span>
           <h1 className="mb-3">Politique de confidentialité — DwaDZ</h1>
-          <p className="text-muted mb-2">Dernière mise à jour : 22 octobre 2026</p>
+          <p className="text-muted mb-2">Dernière mise à jour : 22 décembre 2026</p>
           <p className="lead text-muted">
             DwaDZ est une application de consultation d’informations pharmaceutiques en Algérie. Elle permet
             notamment de rechercher des médicaments, consulter des informations associées et, lorsque la

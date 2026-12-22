@@ -52,6 +52,13 @@ export function PWAManager() {
     return () => window.removeEventListener('beforeinstallprompt', handler)
   }, [])
 
+  // Les barres fixées en bas (fiche médicament) se posent au-dessus du bandeau.
+  useEffect(() => {
+    if (!mobile) return
+    document.documentElement.style.setProperty('--bas-bandeau', `calc(${BANNER_HEIGHT}px + env(safe-area-inset-bottom))`)
+    return () => { document.documentElement.style.removeProperty('--bas-bandeau') }
+  }, [mobile])
+
   if (!mobile) return null
 
   return (
