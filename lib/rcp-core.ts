@@ -10,6 +10,7 @@
 
 import { buildMatchIndex, groupeDe, resolveCible, type MatchIndex, type MatchInput } from './rcp-match.ts'
 export { buildMatchIndex, type MatchIndex, type MatchInput }
+import { TYPES_CODABLES, type CodeCim11 } from './cim11.ts'
 
 export const RCP_PORTAL_URL = 'https://rcp.anpp.dz/'
 const RCP_HOST = 'rcp.anpp.dz'
@@ -49,6 +50,8 @@ export type RcpFait = {
   dci_lien?: string | null
   /** Interactions : classe ATC reconnue pour une cible qui n'est pas une substance de la base. */
   classe_lien?: { code: string; label: string } | null
+  /** Indications et contre-indications : codes CIM-11 validés (sql/50). */
+  codes?: CodeCim11[]
 }
 
 export type RcpLink = {
@@ -238,6 +241,14 @@ export const cleDci = (dci: string | null | undefined) => (dci ?? '').trim().toU
 type DocRow = Omit<RcpLink, 'faits'> & { faits_masques?: boolean }
 type FaitRow = RcpFait & { rcp_id: string; reviewed_by?: string | null; reviewed_at?: string | Date | null }
 
+/** Codes CIM-11 validés de faits publiés ; un code retiré par l'OMS n'est plus affiché. */
+export const FAIT_CODES_SQL = `
+  SELECT fc.fait_id, c.code, c.titre_fr, c.titre_ar, c.uri, c.version, fc.relation
+  FROM rcp_fait_codes fc JOIN cim11_codes c USING (code)
+  WHERE fc.fait_id = ANY($1::bigint[]) AND fc.statut = 'valide' AND NOT c.retire
+  ORDER BY fc.created_at, c.code
+`
+
 /** Ajoute aux documents leurs faits publiés (et la dernière relecture), selon les interrupteurs. */
 async function avecFaits(run: QueryFn, docs: DocRow[], reglages: Reglages & { reference: boolean; carte: boolean }): Promise<RcpLink[]> {
   const byRcp = new Map<string, FaitRow[]>()
@@ -245,6 +256,14 @@ async function avecFaits(run: QueryFn, docs: DocRow[], reglages: Reglages & { re
   if (showFaits.length) {
     for (const f of await run<FaitRow>(faitsSql(reglages.reference, reglages.carte), [showFaits])) {
       byRcp.set(f.rcp_id, [...(byRcp.get(f.rcp_id) ?? []), f])
+    }
+    const codables = [...byRcp.values()].flat().filter(f => TYPES_CODABLES.includes(f.type))
+    if (codables.length) {
+      const codes = await siTableExiste(run<CodeCim11 & { fait_id: string }>(FAIT_CODES_SQL, [codables.map(f => f.id)]))
+      for (const { fait_id, ...c } of codes) {
+        const f = codables.find(x => String(x.id) === String(fait_id))
+        if (f) f.codes = [...(f.codes ?? []), c]
+      }
     }
   }
   return docs.map(({ faits_masques: _m, ...d }) => {

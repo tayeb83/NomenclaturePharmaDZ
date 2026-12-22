@@ -2,6 +2,7 @@
 
 import { RcpSection } from '@/components/drug/RcpSection'
 import { sortFaits, type RcpFait, type RcpLink } from '@/lib/rcp-core'
+import type { CodeAdmin } from '@/lib/cim11-admin'
 import type { AdminDocument, AdminFait } from '@/lib/rcp-admin'
 
 /**
@@ -9,7 +10,7 @@ import type { AdminDocument, AdminFait } from '@/lib/rcp-admin'
  * avec les faits publiés et, au choix, les brouillons. Les liens vers les DCI et classes
  * des interactions ne sont résolus que sur le site.
  */
-export function ApercuRcp({ doc, faits, avecBrouillons, lang = 'fr' }: { doc: AdminDocument; faits: AdminFait[]; avecBrouillons: boolean; lang?: 'fr' | 'ar' }) {
+export function ApercuRcp({ doc, faits, codes = [], avecBrouillons, lang = 'fr' }: { doc: AdminDocument; faits: AdminFait[]; codes?: CodeAdmin[]; avecBrouillons: boolean; lang?: 'fr' | 'ar' }) {
   const visibles: RcpFait[] = faits
     .filter(f => f.status === 'publie' || (avecBrouillons && f.status === 'brouillon'))
     // un RCP de référence sans fiche rattachée s'affiche au niveau de la DCI : les faits « produit » n'y figurent pas
@@ -20,6 +21,7 @@ export function ApercuRcp({ doc, faits, avecBrouillons, lang = 'fr' }: { doc: Ad
       population: (f.population ?? null) as RcpFait['population'], feu: (f.feu ?? null) as RcpFait['feu'],
       frequence: (f.frequence ?? null) as RcpFait['frequence'], portee: f.portee === 'produit' ? 'produit' : 'substance',
       epingle: !!f.epingle, libelle_ar: f.libelle_ar,
+      codes: codes.filter(c => String(c.fait_id) === String(f.id) && !c.retire && (avecBrouillons || c.statut === 'valide')),
     }))
   const publies = faits.filter(f => f.status === 'publie' && f.reviewed_by)
   const dernier = publies.sort((a, b) => String(b.reviewed_at ?? '').localeCompare(String(a.reviewed_at ?? '')))[0]

@@ -56,7 +56,7 @@ export type AdminFait = {
 export const FAIT_STATUSES = ['brouillon', 'publie', 'rejete'] as const
 export type FaitStatus = (typeof FAIT_STATUSES)[number]
 
-export type TablesState = { liens: boolean; faits: boolean; reference: boolean; carte: boolean; /** sql/49 */ indications: boolean }
+export type TablesState = { liens: boolean; faits: boolean; reference: boolean; carte: boolean; /** sql/49 */ indications: boolean; /** sql/50 appliqué et CIM-11 importée */ cim11: boolean }
 
 export async function tablesState(): Promise<TablesState> {
   const row = await queryOne<TablesState>(
@@ -70,7 +70,12 @@ export async function tablesState(): Promise<TablesState> {
                     WHERE conname = 'rcp_faits_type_check' AND conrelid = to_regclass('public.rcp_faits')
                       AND pg_get_constraintdef(oid) LIKE '%''indication''%') AS indications`
   )
-  return row ?? { liens: false, faits: false, reference: false, carte: false, indications: false }
+  if (!row) return { liens: false, faits: false, reference: false, carte: false, indications: false, cim11: false }
+  const cim11 = await query('SELECT 1 FROM cim11_codes LIMIT 1').then(r => r.length > 0, (err: any) => {
+    if (err?.code === '42P01') return false
+    throw err
+  })
+  return { ...row, cim11 }
 }
 
 export async function getReglagesAdmin(): Promise<AdminReglages> {
@@ -120,7 +125,7 @@ export function listFaits(rcpId: string, reference = false, carte = false): Prom
             ${reference ? 'feu, frequence, portee' : `NULL AS feu, NULL AS frequence, 'substance' AS portee`},
             ${carte ? 'epingle, libelle_ar' : 'FALSE AS epingle, NULL AS libelle_ar'}, cle NOT LIKE 'manuel|%' AS auto
      FROM rcp_faits WHERE rcp_id = $1
-     ORDER BY CASE type WHEN 'dose' THEN 0 WHEN 'rein' THEN 1 WHEN 'contre_indication' THEN 2 WHEN 'grossesse' THEN 3
+     ORDER BY CASE type WHEN 'indication' THEN -1 WHEN 'dose' THEN 0 WHEN 'rein' THEN 1 WHEN 'contre_indication' THEN 2 WHEN 'grossesse' THEN 3
                         WHEN 'conduite' THEN 4 WHEN 'interaction' THEN 5 WHEN 'effet' THEN 6 ELSE 7 END, section, page, id`,
     [rcpId]
   )
@@ -179,6 +184,14 @@ export async function updateFait(
     }
   }
   if (!sets.length) throw new AdminError('Rien à modifier.')
+  if (patch.libelle !== undefined) {
+    // le code a été validé pour l'ancien texte : il redevient une proposition
+    await query(
+      `UPDATE rcp_fait_codes c SET statut = 'propose', valide_par = NULL, valide_le = NULL
+       FROM rcp_faits f WHERE f.id = c.fait_id AND f.id = $1 AND c.statut = 'valide' AND f.libelle IS DISTINCT FROM $2`,
+      [id, cleanLibelle(patch.libelle)]
+    ).catch((err: any) => { if (err?.code !== '42P01') throw err }) // sql/50 non appliqué
+  }
   params.push(id)
   const res = await query(`UPDATE rcp_faits SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${params.length} RETURNING id`, params)
   if (!res.length) throw new AdminError('Fait introuvable.')

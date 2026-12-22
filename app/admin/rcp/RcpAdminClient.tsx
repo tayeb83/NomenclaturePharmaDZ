@@ -5,6 +5,8 @@ import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
 import { FaitForm, ImportIa, LiensReferenceEditor, RattachementEditor, ReferenceForm, SOURCES, TraductionAr, estCopieHebergee } from './ReferenceForms'
 import { ApercuRcp } from './ApercuRcp'
+import { CodesCim11 } from './CodesCim11'
+import type { CodeAdmin } from '@/lib/cim11-admin'
 
 const box: React.CSSProperties = { background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }
 const input: React.CSSProperties = { border: '1px solid #cbd5e1', borderRadius: 6, padding: '7px 10px', fontSize: 13.5, fontFamily: 'inherit', minWidth: 0 }
@@ -17,7 +19,7 @@ const GRAVITE_LABEL: Record<string, string> = {
   a_prendre_en_compte: 'à prendre en compte', non_precisee: 'non précisée',
 }
 
-type Tables = { liens: boolean; faits: boolean; reference?: boolean; carte?: boolean; indications?: boolean }
+type Tables = { liens: boolean; faits: boolean; reference?: boolean; carte?: boolean; indications?: boolean; cim11?: boolean }
 const FEU_LABEL: Record<string, string> = { vert: '🟢', orange: '🟠', rouge: '🔴' }
 const FREQ_LABEL: Record<string, string> = { tres_frequent: 'très fréquent', frequent: 'fréquent', peu_frequent: 'peu fréquent', rare: 'rare', tres_rare: 'très rare', indeterminee: 'fréquence indéterminée' }
 const sourceLabel = (v: string | null) => SOURCES.find(s => s.v === v)?.label ?? 'Référence'
@@ -42,6 +44,7 @@ export function RcpAdminClient() {
   const [onlyToReview, setOnlyToReview] = useState(false)
   const [sel, setSel] = useState<string>('')
   const [faits, setFaits] = useState<AdminFait[]>([])
+  const [codes, setCodes] = useState<CodeAdmin[]>([])
   const [edits, setEdits] = useState<Record<number, string>>({})
   const [reviewer, setReviewer] = useState('')
   const [confirmOff, setConfirmOff] = useState<'liens' | 'faits' | null>(null)
@@ -69,7 +72,7 @@ export function RcpAdminClient() {
   const loadFaits = useCallback(async (id: string) => {
     const res = await fetch(`/api/admin/rcp?rcp=${id}`)
     const json = await res.json().catch(() => ({}))
-    setFaits(json.faits || []); setEdits({}); setEditsAr({}); setChoix(new Set())
+    setFaits(json.faits || []); setCodes(json.codes || []); setEdits({}); setEditsAr({}); setChoix(new Set())
   }, [])
   useEffect(() => { if (sel) loadFaits(sel) }, [sel, loadFaits])
 
@@ -140,6 +143,11 @@ export function RcpAdminClient() {
       {tables && tables.reference && !tables.indications && (
         <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, fontSize: 13 }}>
           Appliquez <code>sql/49_rcp_indications.sql</code> pour enregistrer les <b>indications</b> (rubrique 4.1).
+        </div>
+      )}
+      {tables && tables.indications && !tables.cim11 && (
+        <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, fontSize: 13 }}>
+          Pour les <b>codes CIM-11</b> : appliquez <code>sql/50_cim11.sql</code>, puis lancez <code>python scripts/import_cim11.py --apply</code>.
         </div>
       )}
       {tables && tables.reference && !tables.carte && (
@@ -310,7 +318,7 @@ export function RcpAdminClient() {
                           </span>
                         )}
                       </div>
-                      {apercu && <ApercuRcp doc={doc} faits={faits} avecBrouillons={apercuBrouillons} lang={apercuLang} />}
+                      {apercu && <ApercuRcp doc={doc} faits={faits} codes={codes} avecBrouillons={apercuBrouillons} lang={apercuLang} />}
                     </div>
                     {(() => {
                       const shownFaits = faits.filter(f => filtre === 'tous' || f.status === filtre)
@@ -400,6 +408,9 @@ export function RcpAdminClient() {
                                 </div>
                               )
                             })()}
+                            {tables.cim11 && f.status !== 'rejete' && (f.type === 'indication' || f.type === 'contre_indication') && (
+                              <CodesCim11 fait={f} codes={codes.filter(c => String(c.fait_id) === String(f.id))} reviewer={reviewer} onChange={() => loadFaits(doc.rcp_id)} />
+                            )}
                             {f.contexte && <p style={{ margin: '6px 0 0', fontSize: 12, color: '#64748b', fontStyle: 'italic' }}>« {f.contexte} »</p>}
                             {f.reviewed_by && <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#94a3b8' }}>Relu par {f.reviewed_by}{f.reviewed_at ? ` le ${String(f.reviewed_at).slice(0, 10)}` : ''}</p>}
                           </div>

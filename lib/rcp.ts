@@ -45,7 +45,7 @@ export function getRcpForFiche(nEnreg: string | null, code: string | null, dci?:
       const rcps = await lire()
       return rcps.length ? resolveDciLiens(rcps, await getMatchIndex()) : rcps
     },
-    ['rcp', 'v6', nEnreg, key, substance], // v6 : plus aucun résultat partiel en cache
+    ['rcp', 'v7', nEnreg, key, substance], // v7 : codes CIM-11
     { revalidate: 86_400, tags: [RCP_TAG] }
   )()
     // rapprochement en échec : le RCP s'affiche quand même, sans les liens vers les DCI, et hors cache
