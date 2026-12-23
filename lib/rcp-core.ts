@@ -129,9 +129,12 @@ export function isDisplayableRcp(d: { pdf_url: string; origine?: string | null }
   return d.origine === 'reference' ? isOfficialReferenceUrl(d.pdf_url) : isOfficialRcpUrl(d.pdf_url)
 }
 
-/** Lien vers une page précise du PDF (les lecteurs PDF des navigateurs comprennent #page=). */
+/**
+ * Lien vers une page précise du PDF (les lecteurs PDF des navigateurs comprennent #page=).
+ * Une adresse qui porte déjà une ancre (BDPM : « …/extrait#tab-rcp ») est une page web : on la garde telle quelle.
+ */
 export function pdfPageUrl(pdfUrl: string, page: number): string {
-  return Number.isInteger(page) && page > 0 ? `${pdfUrl}#page=${page}` : pdfUrl
+  return Number.isInteger(page) && page > 0 && !pdfUrl.includes('#') ? `${pdfUrl}#page=${page}` : pdfUrl
 }
 
 const GRAVITE_RANK: Record<Gravite, number> = {

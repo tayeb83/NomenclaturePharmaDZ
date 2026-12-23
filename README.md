@@ -998,6 +998,35 @@ L'impression déplie toutes les sections. Les résultats de recherche affichent 
 psql "$DATABASE_URL" -f sql/43_rcp_reference.sql
 ```
 
+**Trouver les RCP de référence** (`scripts/match_rcp_reference.mts`) : rapproche la nomenclature des RCP de la BDPM (France) et de l'EMA.
+Rien n'est écrit en base et aucun RCP n'est téléchargé : seulement les listes officielles, gardées 7 jours dans `rcp_reference/sources/`.
+
+```bash
+DATABASE_URL=... npx tsx scripts/match_rcp_reference.mts --db
+# ou sans base : colonnes dci, nom_marque, forme, dosage (facultatives : id, n_enreg, code, labo, code_atc)
+npx tsx scripts/match_rcp_reference.mts --csv nomenclature.csv
+```
+
+Sorties dans `rcp_reference/` : `documents.csv` (un RCP par ligne, le plus utile d'abord, avec ses fiches : la liste à relire), `fiches.csv`,
+`non_trouvees.csv` et `bilan.json`. Statuts : `auto` (substance, sel, voie, forme, libération et dosage concordent), `probable` (un critère diffère ou
+manque, la colonne `remarques` dit lequel), `substance_seule` (autre voie ou autre libération : rien de proposé), `aucune`. Même `auto`, le RCP est
+celui d'un produit étranger : indications et excipients peuvent différer. Les fiches qui ont déjà un RCP de l'ANPP sont exclues de `documents.csv` (mode `--db`).
+Un produit à AMM européenne pointe vers le PDF français de l'EMA. S'il manque dans la BDPM, il n'est relié que par le code ATC, toujours en `probable`.
+Formes et dosages sont lus par `lib/guide-core.ts`, règles de rapprochement dans `lib/rcp-sources-core.ts`. Mentions à afficher : « Base de données
+publique des médicaments » avec la date de mise à jour, et « Source : European Medicines Agency ».
+
+**Importer les RCP relus** (`scripts/import_rcp_reference.mts`) : dans `documents.csv`, remplir la colonne `decision` avec Excel
+(`oui` : fiches `auto` ; `tout` : aussi les `probable` ; `non` : refusé ; vide : pas encore relu), enregistrer en `.csv` ou `.xlsx`, puis :
+
+```bash
+DATABASE_URL=... npx tsx scripts/import_rcp_reference.mts rcp_reference/documents.csv --relecteur "Nom"          # essai à blanc
+DATABASE_URL=... npx tsx scripts/import_rcp_reference.mts rcp_reference/documents.csv --relecteur "Nom" --apply  # écrit
+```
+
+L'import ne touche jamais à une décision de l'admin (fiche rejetée, document retiré) et laisse les fiches qui ont déjà un RCP (ANPP, autre
+référence, ou référence posée pour la substance). Une seule erreur dans le fichier bloque tout l'import. On peut le relancer sans créer de doublon.
+Relancer le rapprochement reprend les décisions des lignes inchangées ; l'ancien fichier est gardé dans `documents.precedent.csv`.
+
 **Import par une IA externe** : dans la fiche d'un RCP de l'admin (ANPP ou de référence), **🤖 Préparer les faits avec une IA**.
 L'admin fournit un prompt déjà rempli (produit, laboratoire, version, DCI). On le donne à l'IA avec le PDF, on colle sa
 réponse JSON, l'admin contrôle chaque fait et en montre un aperçu, puis les importe **en brouillon**. Les doublons sont
