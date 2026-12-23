@@ -11,14 +11,16 @@
  *
  * Sorties :
  *   documents.csv      une ligne par RCP proposé, le plus utile d'abord, avec ses fiches (n_enreg|code) : la liste à relire
+ *                      Remplir « decision » (oui, tout, non), puis scripts/import_rcp_reference.mts
  *   fiches.csv         une ligne par fiche de la nomenclature : statut, RCP proposé, ce qui diffère
  *   non_trouvees.csv   DCI sans RCP proposé, les plus fréquentes d'abord
  *   bilan.json         compteurs, sources et dates
  * Statuts : auto (tout concorde), probable (à valider), substance_seule et aucune (rien de proposé). Voir lib/rcp-sources-core.ts.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BDPM, indexer, lireBdpm, lireEma, rapprocher, type FicheNom, type Resultat, type Statut } from '../lib/rcp-sources-core.ts'
+import { lireTableur } from './tableur.mts'
 
 const arg = (nom: string): string | null => {
   const i = process.argv.indexOf(nom)
@@ -84,12 +86,8 @@ async function depuisBase(): Promise<FicheNom[]> {
   } finally { await pool.end() }
 }
 
-async function depuisCsv(fichier: string): Promise<FicheNom[]> {
-  const { default: XLSX } = await import('xlsx')
-  // raw : « 0,05 », « 5/160 » et les n° d'enregistrement restent du texte
-  const classeur = XLSX.read(readFileSync(fichier, 'utf8').replace(/^\uFEFF/, ''), { type: 'string', raw: true })
-  const lignes = XLSX.utils.sheet_to_json<Record<string, unknown>>(classeur.Sheets[classeur.SheetNames[0]], { defval: '', raw: true })
-    .map(l => Object.fromEntries(Object.entries(l).map(([k, v]) => [k.trim().toLowerCase(), v])))
+function depuisCsv(fichier: string): FicheNom[] {
+  const lignes = lireTableur(fichier)
   const manquantes = ['dci', 'nom_marque', 'forme', 'dosage'].filter(c => !(c in (lignes[0] ?? {})))
   if (manquantes.length) arreter(`Colonnes absentes de ${fichier} : ${manquantes.join(', ')}`)
   return lignes.map(fiche)
@@ -102,14 +100,15 @@ const cellule = (v: unknown) => {
   const sur = /^[=+@-]/.test(s) ? `'${s}` : s
   return /[",\n\r;]/.test(sur) ? `"${sur.replace(/"/g, '""')}"` : sur
 }
+/** Séparateur « ; » : Excel en français ouvre alors le fichier en colonnes. */
 const ecrire = (nom: string, entete: string[], lignes: unknown[][]) =>
-  writeFileSync(join(out, nom), '\uFEFF' + [entete, ...lignes].map(l => l.map(cellule).join(',')).join('\r\n') + '\r\n')
+  writeFileSync(join(out, nom), '\uFEFF' + [entete, ...lignes].map(l => l.map(cellule).join(';')).join('\r\n') + '\r\n')
 const distinct = (xs: string[]) => [...new Set(xs.filter(Boolean))]
 const compter = (rs: Resultat[]) => Object.fromEntries((['auto', 'probable', 'substance_seule', 'aucune'] as Statut[]).map(s => [s, rs.filter(r => r.statut === s).length]))
 
 async function main() {
   mkdirSync(join(out, 'sources'), { recursive: true })
-  const fiches = fichierCsv ? await depuisCsv(fichierCsv) : await depuisBase()
+  const fiches = fichierCsv ? depuisCsv(fichierCsv) : await depuisBase()
   if (!fiches.length) arreter('Nomenclature vide : rien à rapprocher.')
   const [cis, compo, gener, medicaments, documents] = await Promise.all(Object.keys(LISTES).map(liste))
   const ema = lireEma(donnees(medicaments.octets), donnees(documents.octets))
@@ -129,8 +128,18 @@ async function main() {
   const cles = (rs: Resultat[]) => distinct(rs.map(r => r.fiche.n_enreg && `${r.fiche.n_enreg}|${r.fiche.code}`)).join(' ; ')
   const docs = [...parLien.values()].map(rs => ({ p: rs[0].produit!, rs, auto: rs.filter(r => r.statut === 'auto'), probable: rs.filter(r => r.statut === 'probable') }))
     .sort((a, b) => b.auto.length - a.auto.length || b.probable.length - a.probable.length || a.p.nom.localeCompare(b.p.nom, 'fr'))
-  ecrire('documents.csv', ['source_type', 'nom_commercial', 'laboratoire', 'dci', 'pdf_url', 'source_url', 'nb_auto', 'nb_probable', 'fiches_auto', 'fiches_probables', 'remarques'],
-    docs.map(({ p, rs, auto, probable }) => [p.source, p.nom, p.labo, distinct(rs.map(r => r.fiche.dci.toUpperCase())).join(' | '), p.url, p.page,
+  // Relancer le script ne doit pas effacer une relecture : la décision est reprise si le RCP et ses fiches n'ont pas changé
+  const chemin = join(out, 'documents.csv')
+  const cleDoc = (url: string, auto: string, probables: string) => `${url}\n${auto}\n${probables}`
+  const decisions = new Map<string, string>()
+  if (existsSync(chemin)) {
+    for (const l of lireTableur(chemin)) if (l.decision) decisions.set(cleDoc(l.pdf_url, l.fiches_auto, l.fiches_probables), l.decision)
+    if (decisions.size) copyFileSync(chemin, join(out, 'documents.precedent.csv'))
+  }
+  let reprises = 0
+  const reprendre = (url: string, auto: string, probables: string) => { const d = decisions.get(cleDoc(url, auto, probables)) ?? ''; if (d) reprises++; return d }
+  ecrire('documents.csv', ['decision', 'source_type', 'nom_commercial', 'laboratoire', 'dci', 'pdf_url', 'source_url', 'nb_auto', 'nb_probable', 'fiches_auto', 'fiches_probables', 'remarques'],
+    docs.map(({ p, rs, auto, probable }) => [reprendre(p.url, cles(auto), cles(probable)), p.source, p.nom, p.labo, distinct(rs.map(r => r.fiche.dci.toUpperCase())).join(' | '), p.url, p.page,
       auto.length, probable.length, cles(auto), cles(probable), distinct(probable.flatMap(r => r.remarques)).join(' ; ')]))
 
   const sans = new Map<string, { n: number; r: Resultat }>()
@@ -151,6 +160,7 @@ async function main() {
   const n = Math.max(1, utiles.length)
   console.log(`${fiches.length} fiches, dont ${bilan.avec_rcp_anpp} avec un RCP de l'ANPP. Pour les ${utiles.length} autres :`)
   for (const [s, v] of Object.entries(bilan.sans_rcp_anpp)) console.log(`  ${s.padEnd(16)} ${String(v).padStart(6)}  ${(100 * v / n).toFixed(1).padStart(5)} %`)
-  console.log(`${docs.length} RCP à relire (${bilan.documents_bdpm} BDPM, ${bilan.documents_ema} EMA) : ${join(out, 'documents.csv')}`)
+  console.log(`${docs.length} RCP à relire (${bilan.documents_bdpm} BDPM, ${bilan.documents_ema} EMA) : ${chemin}`)
+  if (decisions.size) console.log(`${reprises} décision(s) reprise(s) sur ${decisions.size} ; ancien fichier : ${join(out, 'documents.precedent.csv')}`)
 }
 main().catch(e => { console.error(e instanceof Error ? `${e.message}${e.cause ? ` (${(e.cause as Error).message ?? e.cause})` : ''}` : e); process.exit(1) })

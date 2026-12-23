@@ -1015,6 +1015,18 @@ Un produit à AMM européenne pointe vers le PDF français de l'EMA. S'il manque
 Formes et dosages sont lus par `lib/guide-core.ts`, règles de rapprochement dans `lib/rcp-sources-core.ts`. Mentions à afficher : « Base de données
 publique des médicaments » avec la date de mise à jour, et « Source : European Medicines Agency ».
 
+**Importer les RCP relus** (`scripts/import_rcp_reference.mts`) : dans `documents.csv`, remplir la colonne `decision` avec Excel
+(`oui` : fiches `auto` ; `tout` : aussi les `probable` ; `non` : refusé ; vide : pas encore relu), enregistrer en `.csv` ou `.xlsx`, puis :
+
+```bash
+DATABASE_URL=... npx tsx scripts/import_rcp_reference.mts rcp_reference/documents.csv --relecteur "Nom"          # essai à blanc
+DATABASE_URL=... npx tsx scripts/import_rcp_reference.mts rcp_reference/documents.csv --relecteur "Nom" --apply  # écrit
+```
+
+L'import ne touche jamais à une décision de l'admin (fiche rejetée, document retiré) et laisse les fiches qui ont déjà un RCP (ANPP, autre
+référence, ou référence posée pour la substance). Une seule erreur dans le fichier bloque tout l'import. On peut le relancer sans créer de doublon.
+Relancer le rapprochement reprend les décisions des lignes inchangées ; l'ancien fichier est gardé dans `documents.precedent.csv`.
+
 **Import par une IA externe** : dans la fiche d'un RCP de l'admin (ANPP ou de référence), **🤖 Préparer les faits avec une IA**.
 L'admin fournit un prompt déjà rempli (produit, laboratoire, version, DCI). On le donne à l'IA avec le PDF, on colle sa
 réponse JSON, l'admin contrôle chaque fait et en montre un aperçu, puis les importe **en brouillon**. Les doublons sont
