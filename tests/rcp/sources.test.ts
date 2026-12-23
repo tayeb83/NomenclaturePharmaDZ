@@ -146,3 +146,23 @@ test('liens acceptés par l\'admin, sans double ancre', () => {
   assert.equal(pdfPageUrl(produits[0].url, 3), produits[0].url)
   assert.equal(pdfPageUrl(pdf('januvia'), 3), `${pdf('januvia')}#page=3`)
 })
+
+const clesDe = (dci: string) => lireDci(dci).map(s => s.cle).join('+')
+
+test('DCI algériennes : parenthèses, « exprimé en » et noms inversés', () => {
+  assert.equal(clesDe('AMLODIPINE BESILATE (AMLODIPINE)'), 'amlodipine')
+  assert.equal(clesDe('SALBUTAMOL SULFATE EXPIRIME EN SALBUTAMOL'), 'salbutamol')
+  assert.equal(clesDe('EPOETINE ALPHA (OU ERYTHROPOÏETINE HUMAINE RECOMBINANTE)'), 'epoetinealfa')
+  assert.equal(clesDe('PERINDOPRIL TER-BUTYLAMINE/INDAPAMIDE'), 'indapamide+perindopril')
+  assert.equal(clesDe('CARBONATE DE CALCIUM EXPRIME EN CALCIUM ELEMENT'), clesDe('CALCIUM (CARBONATE DE)'))
+  assert.equal(clesDe('SODIUM (VALPROATE DE)'), clesDe('VALPROATE DE SODIUM'))
+  assert.equal(clesDe('FUSIDIQUE (ACIDE)'), clesDe('ACIDE FUSIDIQUE'))
+  assert.equal(clesDe("ACÉPONATE D'HYDROCORTISONE"), clesDe('HYDROCORTISONE ACEPONATE'))
+})
+
+test('DCI algériennes : une information laissée de côté est signalée', () => {
+  assert.ok(lireDci('TUROCTOCOG ALFA ( FACTEUR VIII DE COAGULATION HUMAIN ADN R)')[0].note)
+  assert.ok(lireDci('OXYGENE MEDICINAL GAZEUX')[0].note)
+  assert.ok(lireDci('BETAMETHASONE DIPROPIONATE/BETAMETHASONE PHOSPHATE')[0].note)
+  assert.equal(lireDci('AMLODIPINE BESILATE (AMLODIPINE)')[0].note, undefined)
+})
