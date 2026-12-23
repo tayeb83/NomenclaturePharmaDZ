@@ -25,17 +25,18 @@ const HYDRATES = new Set(mots(`anhydre anhydres hemihydrate hemihydratee monohyd
 /** Sels et esters : retirés du nom, mais gardés à part pour repérer un sel différent. */
 const SELS: Record<string, string> = {}
 for (const [sel, graphies] of Object.entries({
-  chlorhydrate: 'chlorhydrate dichlorhydrate monochlorhydrate hydrochloride hydrochlorure', bromhydrate: 'bromhydrate hydrobromure',
-  sulfate: 'sulfate hemisulfate bisulfate hydrogenosulfate', phosphate: 'phosphate', nitrate: 'nitrate', maleate: 'maleate dimaleate',
+  chlorhydrate: 'chlorhydrate dichlorhydrate monochlorhydrate hydrochloride hydrochlorure hydrochlride chlorhyrate hci hcl', bromhydrate: 'bromhydrate hydrobromure hydrobromide',
+  sulfate: 'sulfate hemisulfate bisulfate hydrogenosulfate', phosphate: 'phosphate', nitrate: 'nitrate mononitrate', maleate: 'maleate dimaleate',
   fumarate: 'fumarate hemifumarate', tartrate: 'tartrate bitartrate hemitartrate', succinate: 'succinate', citrate: 'citrate', lactate: 'lactate',
   gluconate: 'gluconate digluconate', mesilate: 'mesilate mesylate', besilate: 'besilate besylate', tosilate: 'tosilate tosylate',
-  oxalate: 'oxalate', benzoate: 'benzoate', pamoate: 'pamoate embonate', hyclate: 'hyclate', stearate: 'stearate', bromure: 'bromure',
+  oxalate: 'oxalate', benzoate: 'benzoate', pamoate: 'pamoate embonate', hyclate: 'hyclate', stearate: 'stearate', bromure: 'bromure bromide', trometamol: 'trometamol', methylsulfate: 'methylsulfate metilsulfate',
+  metasulfobenzoate: 'metasulfobenzoate', camphosulfonate: 'camphosulfonate', dimeglumine: 'dimeglumine',
   acetate: 'acetate diacetate', valerate: 'valerate', propionate: 'propionate', dipropionate: 'dipropionate', furoate: 'furoate',
   butyrate: 'butyrate', pivalate: 'pivalate', hemisuccinate: 'hemisuccinate hydrogenosuccinate', decanoate: 'decanoate',
   enantate: 'enantate enanthate', cipionate: 'cipionate cypionate', undecanoate: 'undecanoate undecylate', palmitate: 'palmitate',
   ethylsuccinate: 'ethylsuccinate', lactobionate: 'lactobionate', medoxomil: 'medoxomil', cilexetil: 'cilexetil', axetil: 'axetil', proxetil: 'proxetil',
   sodium: 'sodium sodique monosodique disodique', potassium: 'potassium potassique', calcium: 'calcium calcique',
-  magnesium: 'magnesium magnesique', zinc: 'zinc', lysine: 'lysine', arginine: 'arginine', erbumine: 'erbumine tertbutylamine',
+  magnesium: 'magnesium magnesique', zinc: 'zinc', lysine: 'lysine', arginine: 'arginine', erbumine: 'erbumine tertbutylamine terbutylamine',
   diethylamine: 'diethylamine diethylammonium', propanediol: 'propanediol',
 })) for (const g of mots(graphies)) SELS[g] = sel
 /** Esters dont l'activité ou l'usage change : un nom « nu » en face ne suffit pas à conclure. */
@@ -43,8 +44,13 @@ const ESTERS = new Set(mots(`acetate valerate propionate dipropionate furoate bu
   undecanoate palmitate ethylsuccinate lactobionate`))
 /** Sels minéraux : « chlorure de sodium » et « chlorure de potassium » ne doivent jamais se confondre. */
 const MINERAUX = new Set(mots(`chlorure carbonate bicarbonate hydrogenocarbonate hydroxyde oxyde iodure fluorure bromure hydrogenophosphate
-  dihydrogenophosphate glycerophosphate aspartate fer ferreux ferrique aluminium lithium baryum cuivre manganese selenium selenite argent ammonium iode`))
-const LIAISON = new Set(mots('de d du des l la le et'))
+  dihydrogenophosphate glycerophosphate aspartate pidolate fer ferreux ferrique aluminium lithium baryum cuivre manganese selenium selenite argent ammonium iode`))
+/** Fraction en laquelle un dosage s'exprime (« iohexol, 300 mg d'iode ») : jamais la substance quand un composé est nommé. */
+const ELEMENT = /^(?:iode|fer(?: ferrique| ferreux)?|calcium|magnesium|zinc|sodium|potassium|lithium|phosphore|fluor|cuivre|bismuth|gadolinium)(?: element)?$/
+/** Liaisons, configuration (« N-acétyl-DL-leucine ») et mots sans information pour le nom. */
+const LIAISON = new Set(mots('de d du des l la le et n dl sel hydrogeno'))
+/** Qualificatifs d'un gaz : le produit peut différer (gaz ou liquide), donc à valider. */
+const QUALIFICATIFS = new Set(mots('medicinal gazeux liquide'))
 /** Même substance sous un autre nom, sel ou anion nommé ; seulement des équivalences sûres. */
 const ALIAS: Record<string, string> = {
   aspirine: 'acide acetylsalicylique', acetaminophene: 'paracetamol', cyclosporine: 'ciclosporine', epinephrine: 'adrenaline',
@@ -52,21 +58,33 @@ const ALIAS: Record<string, string> = {
   clavulanate: 'acide clavulanique', valproate: 'acide valproique', alendronate: 'acide alendronique', risedronate: 'acide risedronique',
   ibandronate: 'acide ibandronique', zoledronate: 'acide zoledronique', fusidate: 'acide fusidique', tranexamate: 'acide tranexamique',
   'vitamine c': 'acide ascorbique', 'vitamine d3': 'colecalciferol', cholecalciferol: 'colecalciferol', 'vitamine b12': 'cyanocobalamine',
+  'aceponate hydrocortisone': 'hydrocortisone aceponate',
+  'polyvidone iodee': 'povidone iodee', polyvidone: 'povidone', chlorthalidone: 'chlortalidone', betametasone: 'betamethasone',
+  drospirone: 'drospirenone', 'huile paraffine liquide': 'paraffine liquide', folinate: 'acide folinique', phenobrabital: 'phenobarbital',
   hydroxyuree: 'hydroxycarbamide', salbutamole: 'salbutamol',
 }
 
-export type Substance = { cle: string; sels: Set<string> }
+export type Substance = { cle: string; sels: Set<string>; /** information laissée de côté : le rapprochement reste à valider */ note?: string }
 
 /** « Bésilate d'amlodipine », « AMLODIPINE BESILATE EXPRIME EN AMLODIPINE » → { amlodipine, [besilate] } */
 export function lireSubstance(brut: string): Substance | null {
-  let f = foldNom(brut.replace(/\((?:d|l|de|du)['’ ]?\s*\)/gi, ' '))
-  const m = f.match(/^(.*?)\s+(?:exprimee?s?\s+(?:en|sous forme de)|sous forme(?:\s+(?:de|d))?)\s+(.+)$/)
-  const sousForme = !!m && /sous forme/.test(f) && !/exprimee?s?\s+en/.test(f)
-  const nom = m ? (sousForme ? m[1] : m[2]) : f
+  let f = foldNom(brut.replace(/\((?:d|l|de|du)['’ ]?\s*\)/gi, ' ').replace(/\bS\/F\b/gi, 'sous forme')).replace(/\balpha\b/g, 'alfa').replace(/\boxalate acide\b/, 'oxalate').replace(/\bter(?:t)? butylamine\b/, 'tertbutylamine')
+  if (/^eau (?:ppi|pour prepar\w* inj)/.test(f)) f = 'eau pour preparations injectables'
+  const m = f.match(/^(.*?)\s+(?:exp\w*im\w*\s+(?:en|sous forme de)|sous forme(?:\s+(?:de|d))?)\s+(.+)$/)
+  const sousForme = !!m && /sous forme/.test(f) && !/exp\w*im\w*\s+en/.test(f)
+  // « exprimé en fer ferrique », « en calcium élément » : la substance est avant
+  const nom = m ? (sousForme || ELEMENT.test(m[2]) ? m[1] : m[2]) : f
   if (m) f = `${m[1]} ${m[2]}`
   // « midodrine MIDODRINE chlorhydrate » : mot répété
   const toks = nom.split(' ').filter((t, i, a) => t && t !== a[i - 1] && !HYDRATES.has(t))
-  const coeur = toks.filter(t => !SELS[t] && !LIAISON.has(t))
+  let coeur = toks.filter(t => !SELS[t] && !LIAISON.has(t))
+  if (coeur.length > 1 && coeur.at(-1) === 'acide') { // « FUSIDIQUE (ACIDE) » se remet à l'endroit, « CILASTATINE ACIDE » perd son qualificatif
+    coeur.pop()
+    if (/ique$/.test(coeur.at(-1)!)) coeur.unshift('acide')
+  }
+  const sansQualif = coeur.filter(t => !QUALIFICATIFS.has(t))
+  const qualifie = coeur.some(t => /^(?:oxygene|azote|air)$/.test(t)) && sansQualif.length > 0 && sansQualif.length < coeur.length
+  if (qualifie) coeur = sansQualif
   const mineral = coeur.every(t => MINERAUX.has(t))
   if (mineral) {
     const cle = toks.filter(t => !LIAISON.has(t)).map(t => SELS[t] ?? t).sort().join(' ')
@@ -74,15 +92,70 @@ export function lireSubstance(brut: string): Substance | null {
   }
   const sels = new Set(f.split(' ').map(t => SELS[t]).filter(Boolean))
   const joint = coeur.join(' ')
-  return { cle: (ALIAS[joint] ?? joint).replace(/ /g, ''), sels }
+  return { cle: (ALIAS[joint] ?? joint).replace(/ /g, ''), sels, ...(qualifie ? { note: 'état du produit (gaz, liquide) à vérifier' } : {}) }
+}
+
+const MOTS_DE_SEL = (f: string) => f.split(' ').every(t => SELS[t] || LIAISON.has(t) || HYDRATES.has(t))
+
+/**
+ * Parenthèses d'une DCI algérienne. Sans perte : la substance répétée (« AMLODIPINE BESILATE (AMLODIPINE) »), son sel
+ * (« NEOMYCINE (SULFATE) »), un synonyme annoncé (« OU … », « VITAMINE … », « DCI »). Le reste est retiré, mais noté.
+ */
+function lireParentheses(partie: string): { nom: string; note?: string } {
+  let note: string | undefined
+  let nom = partie
+  for (let m = nom.match(/\(([^()]*)\)/); m; m = nom.match(/\(([^()]*)\)/)) {
+    const dedans = foldNom(m[1])
+    const dehors = nom.replace(m[0], ' ')
+    let garde = ' '
+    const forme = dedans.match(/^(?:sous forme|s f)(?: de| d)?\s*(.*)$/)
+    // nom inversé : « SODIUM (VALPROATE DE) », « FUSIDIQUE (ACIDE) »
+    if (!foldNom(dehors) || /(?:^| )(?:de|d|du|des)$|^(?:acide|activee?|sec|mou|fluide)$/.test(dedans)) garde = ` ${m[1]} `
+    else if (!dedans || /^(?:ou|vitamine|vit|dci)\b/.test(dedans)) garde = ' '
+    else if (MOTS_DE_SEL(dedans)) garde = ` ${m[1]} `
+    else if (forme) garde = ` ${forme[1].split(' ').filter(t => SELS[t]).join(' ')} `
+    else {
+      const [a, b] = [lireSubstance(m[1]), lireSubstance(dehors.replace(/\([^()]*\)/g, ' '))]
+      if (!(a && b && a.cle === b.cle) && !ELEMENT.test(dedans)) note ??= `précision ignorée : (${m[1].trim()})`
+    }
+    nom = nom.replace(m[0], () => garde)
+  }
+  return { nom: nom.replace(/[()]/g, ' '), note }
+}
+
+/** Coupe sur « / » et « + » hors parenthèses. */
+function couper(s: string): string[] {
+  const out = ['']
+  let niveau = 0
+  for (const c of s) {
+    if (c === '(') niveau++
+    else if (c === ')') niveau = Math.max(0, niveau - 1)
+    if ((c === '/' || c === '+') && !niveau) out.push(''); else out[out.length - 1] += c
+  }
+  return out
 }
 
 export function lireDci(dci: string | null | undefined): Substance[] {
-  // « CHOLECALCIFEROL (VITAMINE D3) » : synonyme ; « (A + B) » : parenthèses sans information ; « POLYMYXINE B/NYSTATINE »
-  const texte = (dci ?? '').replace(/\(\s*vitamine[^)]*\)/gi, ' ').replace(/[()]/g, ' ').replace(/\s*\/\s*/g, ' + ')
-  const parts = normaliserDci(texte).substances.map(lireSubstance).filter((s): s is Substance => !!s)
-  const vus = new Map(parts.map(p => [p.cle, p]))
-  return [...vus.values()].sort((a, b) => (a.cle < b.cle ? -1 : 1))
+  let texte = (dci ?? '').replace(/\*+/g, ' ').replace(/\bS\/F\b/gi, 'SOUS FORME').replace(/\bI[MV]\s*\/\s*I[MV]\b/gi, ' ')
+    .replace(/\/\s*(?:SOIT|QTE CORRESPONDANT)\s+EN\b[^/]*/gi, ' ').trim()
+  const tout = texte.match(/^\(([^()]*[/+][^()]*)\)$/) // « (AMOXICILLINE + ACIDE CLAVULANIQUE) »
+  if (tout) texte = tout[1]
+  const vus = new Map<string, Substance>()
+  for (const partie of couper(texte)) {
+    const { nom, note } = lireParentheses(partie)
+    // « X OU Y » : deux noms de la même substance
+    for (const n of normaliserDci(nom.replace(/\s+OU\s+.*$/i, ' ')).substances) {
+      const s = lireSubstance(n)
+      if (!s) continue
+      if (note) s.note ??= note
+      const deja = vus.get(s.cle)
+      if (deja) { for (const x of s.sels) deja.sels.add(x); deja.note ??= 'substance citée deux fois (deux sels ?)' } else vus.set(s.cle, s)
+    }
+  }
+  const parts = [...vus.values()]
+  // « PIDOLATE DE MAGNESIUM / MAGNESIUM-ELEMENT » : la seconde partie n'est qu'une façon d'exprimer la dose
+  const utiles = parts.filter(p => !/element$/.test(p.cle))
+  return (utiles.length ? utiles : parts).sort((a, b) => (a.cle < b.cle ? -1 : 1))
 }
 const cleComp = (s: Substance[]) => s.map(x => x.cle).join('+')
 
@@ -92,13 +165,18 @@ export function selsCompatibles(a: Set<string>, b: Set<string>): boolean {
   return ![...a, ...b].some(x => ESTERS.has(x))
 }
 
-/** Distance de Levenshtein plafonnée. */
+/** Distance d'édition plafonnée ; deux lettres voisines inversées (« FLUVESTRANT ») comptent pour une faute. */
 export function distance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1
+  let avant: number[] = []
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
     const cur = [i]
-    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], avant[j - 2] + 1)
+    }
+    avant = prev
     prev = cur
   }
   return prev[b.length]
@@ -214,9 +292,9 @@ export type Produit = {
 type Teneur = { dosage: string; ref: string }
 const lignes = (texte: string) => texte.split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t').map(c => c.trim()))
 
-type MedicamentEma = { category?: string; name_of_medicine?: string; ema_product_number?: string; medicine_status?: string; atc_code_human?: string; marketing_authorisation_developer_applicant_holder?: string; medicine_url?: string }
+type MedicamentEma = { category?: string; name_of_medicine?: string; ema_product_number?: string; medicine_status?: string; atc_code_human?: string; international_non_proprietary_name_common_name?: string; marketing_authorisation_developer_applicant_holder?: string; medicine_url?: string }
 type DocumentEma = { type?: string; ema_product_number?: string; translations?: Record<string, string> | unknown }
-export type RcpEma = { numero: string; nom: string; labo: string; url: string; page: string; atc: string | null }
+export type RcpEma = { numero: string; nom: string; labo: string; url: string; page: string; atc: string | null; inn: string }
 
 /** Médicaments humains autorisés dont l'information produit existe en français. */
 export function lireEma(medicaments: MedicamentEma[], documents: DocumentEma[]): RcpEma[] {
@@ -234,12 +312,17 @@ export function lireEma(medicaments: MedicamentEma[], documents: DocumentEma[]):
       numero: m.ema_product_number!, nom: (m.name_of_medicine ?? '').replace(/\s*\((?:previously|ex)\b.*$/i, '').trim(), url,
       labo: m.marketing_authorisation_developer_applicant_holder ?? '', page: m.medicine_url ?? '',
       atc: /^[A-Z]\d{2}[A-Z]{2}\d{2}$/.test(m.atc_code_human ?? '') ? m.atc_code_human! : null,
+      inn: m.international_non_proprietary_name_common_name ?? '',
     })
   }
   return out
 }
 
 const SANS_TENEUR: Teneur = { dosage: '', ref: '' }
+/** « finérénone » / « finerenone », « ribavirine » / « ribavirin » : même DCI, à la terminaison et aux graphies près. */
+const squelette = (cle: string) => cle.replace(/ph/g, 'f').replace(/y/g, 'i').replace(/th/g, 't').replace(/e$/, '')
+const squelettes = (comp: Substance[]) => comp.map(s => squelette(s.cle)).sort().join('+')
+
 /** Nom de marque : le titre jusqu'au premier dosage ou à la virgule. */
 const marqueDe = (nom: string) => nom.split(',')[0].replace(/\s+\d.*$/, '').trim()
 
@@ -270,10 +353,11 @@ export function lireBdpm(specialites: string, compositions: string, generiques: 
     const comps = [...(compo.get(cis)?.values() ?? [])]
     const subst = new Map<string, Substance>()
     for (const c of comps) {
-      // « calcium élément » (fraction) : la substance est le sel, « carbonate de calcium »
-      const s = lireSubstance(c.ft.find(n => !/[ée]l[ée]ment/i.test(n)) ?? c.sa[0] ?? c.ft[0])
+      // « calcium élément », « iode » (fractions) : la substance est « carbonate de calcium », « iohexol »
+      const s = lireSubstance(c.ft.find(n => !ELEMENT.test(foldNom(n))) ?? c.sa[0] ?? c.ft[0])
       if (!s) continue
       for (const n of [...c.sa, ...c.ft]) for (const sel of lireSubstance(n)?.sels ?? []) s.sels.add(sel)
+      for (const x of subst.get(s.cle)?.sels ?? []) s.sels.add(x)
       subst.set(s.cle, s)
     }
     if (!subst.size) continue
@@ -302,7 +386,7 @@ export type FicheNom = { id: string; n_enreg: string; code: string; dci: string;
 export type Statut = 'auto' | 'probable' | 'substance_seule' | 'aucune'
 export type Resultat = { fiche: FicheNom; statut: Statut; produit: Produit | null; dosage: Accord | ''; remarques: string[]; autres: number }
 
-export type IndexSources = { parComp: Map<string, Produit[]>; parAtc: Map<string, RcpEma[]>; cles: string[]; connues: Set<string> }
+export type IndexSources = { parComp: Map<string, Produit[]>; parAtc: Map<string, RcpEma[]>; parInn: Map<string, RcpEma[]>; cles: string[]; connues: Set<string> }
 
 export function indexer(produits: Produit[], ema: RcpEma[]): IndexSources {
   const parComp = new Map<string, Produit[]>()
@@ -314,19 +398,28 @@ export function indexer(produits: Produit[], ema: RcpEma[]): IndexSources {
   }
   const parAtc = new Map<string, RcpEma[]>()
   for (const e of ema) if (e.atc) parAtc.has(e.atc) ? parAtc.get(e.atc)!.push(e) : parAtc.set(e.atc, [e])
-  return { parComp, parAtc, cles: [...connues], connues }
+  const parInn = new Map<string, RcpEma[]>()
+  for (const e of ema) {
+    const k = squelettes(lireDci(e.inn.replace(/[;,]/g, ' + ')))
+    if (k) parInn.has(k) ? parInn.get(k)!.push(e) : parInn.set(k, [e])
+  }
+  return { parComp, parAtc, parInn, cles: [...connues], connues }
 }
 
 /**
  * Faute de frappe : une seule substance connue à une lettre près (deux si le nom est long).
  * Jamais pour un nom déjà connu : « prednisone » n'est pas une faute de « prednisolone ».
  */
-function corriger(cle: string, idx: IndexSources): string | null {
-  if (idx.connues.has(cle)) return cle
+function corriger(cle: string, idx: IndexSources): { cle: string; note?: string } | null {
+  if (idx.connues.has(cle)) return { cle }
   if (cle.length < 7) return null
   const max = cle.length >= 12 ? 2 : 1
   const proches = idx.cles.filter(k => k[0] === cle[0] && distance(cle, k, max) <= max)
-  return proches.length === 1 ? proches[0] : null
+  if (proches.length === 1) return { cle: proches[0], note: `graphie proche : ${proches[0]}` }
+  if (proches.length || cle.length < 9) return null
+  // « EFMOROCTOCOG » pour « efmoroctocog alfa » : un seul nom connu commence ainsi
+  const longs = idx.cles.filter(k => k.startsWith(cle))
+  return longs.length === 1 ? { cle: longs[0], note: `nom abrégé : ${longs[0]}` } : null
 }
 
 const volume = (cle: string) => parseFloat(cle.match(/\/([\d.]+)ml$/)?.[1] ?? '0')
@@ -335,8 +428,11 @@ type Evaluation = { p: Produit; auto: boolean; dose: Accord; remarques: string[]
 
 function evaluer(p: Produit, f: { comp: Substance[]; forme: Forme; dose: Dose | null; cle: string; marque: string }): Evaluation | null {
   const g = p.forme!
-  if (f.forme.connue && g.connue && (g.voie !== f.forme.voie || g.liberation !== f.forme.liberation)) return null
+  // la nomenclature omet souvent « gastro-résistant » : à valider ; une libération prolongée, elle, n'est jamais supposée
+  const gastro = g.liberation !== f.forme.liberation && [g.liberation, f.forme.liberation].sort().join() === ',gr'
+  if (f.forme.connue && g.connue && (g.voie !== f.forme.voie || (g.liberation !== f.forme.liberation && !gastro))) return null
   const remarques: string[] = []
+  if (gastro) remarques.push('gastro-résistance précisée d\'un seul côté')
   const formeSure = f.forme.connue && g.connue
   if (!formeSure) remarques.push('forme non reconnue')
   const memeGenre = g.genre === f.forme.genre
@@ -352,10 +448,10 @@ function evaluer(p: Produit, f: { comp: Substance[]; forme: Forme; dose: Dose | 
   const [va, vb] = [volume(f.cle), volume(p.cleTitre)]
   const memeVolume = g.voie !== 'injectable' || dose !== 'egal' || !va || !vb || va === 1 || vb === 1 || va === vb
   if (!memeVolume) remarques.push('volume différent')
-  const auto = memeVolume && formeSure && memeGenre && memesVoies && sels && dose === 'egal'
+  const auto = !gastro && memeVolume && formeSure && memeGenre && memesVoies && sels && dose === 'egal'
   const marque = foldNom(p.marque)
   const memeMarque = !!marque && (f.marque === marque || f.marque.startsWith(marque + ' '))
-  const note = (auto ? 1000 : 0) + (dose === 'egal' ? 200 : dose === 'inconnu' ? 60 : 0) + (sels ? 100 : 0) + (memesVoies ? 80 : 0) + (memeGenre ? 50 : 0)
+  const note = (auto ? 1000 : 0) + (dose === 'egal' ? 200 : dose === 'inconnu' ? 60 : 0) + (sels ? 100 : 0) + (memesVoies ? 80 : 0) + (memeGenre ? 50 : 0) - (gastro ? 90 : 0)
     + (memeMarque ? 40 : 0) + (f.cle && f.cle === p.cleTitre ? 15 : 0) + (p.commercialise ? 20 : 0) + (p.princeps ? 10 : 0) - (p.parallele ? 30 : 0)
   return { p, auto, dose, remarques, note }
 }
@@ -364,14 +460,14 @@ export function rapprocher(fiche: FicheNom, idx: IndexSources): Resultat {
   const vide = (statut: Statut, remarques: string[] = []): Resultat => ({ fiche, statut, produit: null, dosage: '', remarques, autres: 0 })
   let comp = lireDci(fiche.dci)
   if (!comp.length) return vide('aucune', ['DCI vide'])
-  const remarquesDci: string[] = []
+  const remarquesDci = [...new Set(comp.map(s => s.note).filter((n): n is string => !!n))]
   let cands = idx.parComp.get(cleComp(comp))
   if (!cands) {
     const corr = comp.map(s => corriger(s.cle, idx))
     if (corr.every(Boolean)) {
-      const essai = comp.map((s, i) => ({ ...s, cle: corr[i]! })).sort((a, b) => (a.cle < b.cle ? -1 : 1))
+      const essai = comp.map((s, i) => ({ ...s, cle: corr[i]!.cle })).sort((a, b) => (a.cle < b.cle ? -1 : 1))
       cands = idx.parComp.get(cleComp(essai))
-      if (cands) { remarquesDci.push(`graphie proche : ${cleComp(essai)}`); comp = essai }
+      if (cands) { for (const c of corr) if (c!.note) remarquesDci.push(c!.note); comp = essai }
     }
   }
   if (cands) {
@@ -385,13 +481,15 @@ export function rapprocher(fiche: FicheNom, idx: IndexSources): Resultat {
       remarques: [...remarquesDci, ...best.remarques], autres: new Set(ev.map(e => e.p.url)).size - 1,
     }
   }
-  // Produit européen absent de la BDPM : seul le code ATC relie la DCI française au nom anglais de l'EMA
-  const atc = fiche.code_atc ? idx.parAtc.get(fiche.code_atc) : undefined
-  if (atc?.length) {
+  // Produit européen absent de la BDPM : le nom anglais de l'EMA, sinon le code ATC, le relie à la DCI française
+  const parNom = idx.parInn.get(squelettes(comp))
+  const europeens = parNom ?? (fiche.code_atc ? idx.parAtc.get(fiche.code_atc) : undefined)
+  if (europeens?.length) {
     const marque = foldNom(fiche.nom_marque)
-    const e = [...atc].sort((a, b) => Number(foldNom(b.nom) === marque) - Number(foldNom(a.nom) === marque) || (a.numero < b.numero ? -1 : 1))[0]
+    const e = [...europeens].sort((a, b) => Number(foldNom(b.nom) === marque) - Number(foldNom(a.nom) === marque) || (a.numero < b.numero ? -1 : 1))[0]
     const produit: Produit = { source: 'ema', id: e.numero, nom: e.nom, marque: e.nom, labo: e.labo, url: e.url, page: e.page, comp: [], forme: null, doses: [], cleTitre: '', commercialise: true, princeps: false, parallele: false, atc: e.atc }
-    return { fiche, statut: 'probable', produit, dosage: 'inconnu', remarques: ['relié par le code ATC seul : substance, forme et dosage à vérifier'], autres: atc.length - 1 }
+    const lien = parNom ? 'relié par le nom anglais de l\'EMA : forme et dosage à vérifier' : 'relié par le code ATC seul : substance, forme et dosage à vérifier'
+    return { fiche, statut: 'probable', produit, dosage: 'inconnu', remarques: [...remarquesDci, lien], autres: europeens.length - 1 }
   }
   return vide(comp.some(s => idx.connues.has(s.cle)) ? 'substance_seule' : 'aucune', comp.some(s => idx.connues.has(s.cle)) ? ['association absente des sources'] : [])
 }
