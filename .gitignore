@@ -38,3 +38,5 @@ __pycache__/
 
 # Relevé et PDF du portail ANPP : usage local, jamais republiés
 /rcp_rapprochement/
+# Rapprochement BDPM / EMA : listes officielles en cache et CSV à relire
+/rcp_reference/

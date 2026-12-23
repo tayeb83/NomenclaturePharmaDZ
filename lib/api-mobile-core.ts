@@ -10,7 +10,7 @@
 
 import type { Enregistrement, MedicamentDetail } from './db-types'
 import type { InteractionEntrante, Population, RcpFait, RcpLink } from './rcp-core'
-import { idsEssentielMobile } from './rcp-core.ts'
+import { idsEssentielMobile, pdfPageUrl } from './rcp-core.ts'
 import type { InteractionsFiche } from './interactions'
 import type { AllergiesFiche, AllergieMatch } from './allergies-core'
 import type { TermeFiche } from './terminologie-fiche'
@@ -114,7 +114,7 @@ export function rcpMobile(r: RcpLink, lang: Lang): RcpMobile | null {
       gravite: f.gravite,
       feu: f.feu ?? null,
       epingle: essentiel.has(f.id),
-      pdf_page_url: Number.isInteger(f.page) && f.page > 0 ? `${pdf}#page=${f.page}` : pdf,
+      pdf_page_url: pdfPageUrl(pdf, f.page),
     })),
   }
 }
