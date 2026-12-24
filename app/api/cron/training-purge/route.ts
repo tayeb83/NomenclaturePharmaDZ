@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getTraining } from '@/lib/training'
 import { query } from '@/lib/db'
 import { purgerAvis } from '@/lib/avis'
+import { purgerRecherches } from '@/lib/recherche-suivi'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,9 +22,10 @@ export async function GET(req: NextRequest) {
   }
   // Indépendant de Training : une erreur d'un côté n'empêche pas l'autre purge.
   const avis = await purgerAvis(query).catch((err: Error) => { console.error('[purge avis]', err.message); return null })
+  const recherches = await purgerRecherches(query).catch((err: Error) => { console.error('[purge recherches]', err.message); return null })
   try {
     const purged = await getTraining().purgeRetention()
-    return NextResponse.json({ ok: true, purged, avis })
+    return NextResponse.json({ ok: true, purged, avis, recherches })
   } catch (err) {
     console.error('[api/cron/training-purge]', (err as Error).message)
     return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 })

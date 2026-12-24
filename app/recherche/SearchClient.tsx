@@ -19,6 +19,7 @@ import type { AllergieChoisie, ModeAllergie } from '@/lib/allergies-params'
 import Link from 'next/link'
 import { Bandeau } from '@/components/layout/Bandeau'
 import { ModesRecherche, PanneauGarde } from '@/components/search/ModesRecherche'
+import { useSuiviRecherche } from '@/components/search/useSuiviRecherche'
 import type { LectureRecherche } from '@/lib/recherche-index'
 
 // Recherche guidée (Lab) : chargée seulement quand on ouvre l'onglet.
@@ -373,6 +374,8 @@ export function SearchClient({
     if (query.trim() || labo.trim() || substance.trim() || hasAdvancedFilters(effAdv)) search(query, scope, labo, substance, activeOnly, effAdv)
     else setResults([])
   }
+
+  useSuiviRecherche(query, onglet === 'simple' && !loading)
 
   const trackResultOpen = useCallback((drug: SearchResult) => {
     const searchQuery = query.trim() || substance.trim() || labo.trim() || 'recherche_avancee'

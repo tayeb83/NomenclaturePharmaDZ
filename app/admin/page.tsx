@@ -139,7 +139,7 @@ export default async function AdminPage() {
           <TopList rows={(d.topPages7d || []).map(p => ({ label: (p.title || '').replace(/\s*\|\s*DwaDZ\s*$/i, '') || p.path, sub: p.path, n: p.n }))} unit="vues" />
         </div>
         <div className="adm-card">
-          <h3>Recherches les plus cliquées (7 jours)</h3>
+          <h3>Recherches les plus cliquées (7 jours) <Link href="/admin/recherches">Recherches sans résultat →</Link></h3>
           <TopList rows={(d.topSearches7d || []).map(q => ({ label: q.q, n: q.n }))} unit="clics" />
         </div>
       </div>

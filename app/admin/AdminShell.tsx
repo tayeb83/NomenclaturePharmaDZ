@@ -7,7 +7,7 @@ import type { SidebarCounts } from '@/lib/admin-dashboard'
 
 type Item = { label: string; href: string; badge?: keyof SidebarCounts; adminOnly?: boolean; match?: 'exact' }
 const GROUPS: { title: string; items: Item[] }[] = [
-  { title: '', items: [{ label: 'Tableau de bord', href: '/admin', match: 'exact' }, { label: 'Audience', href: '/admin/analytics' }] },
+  { title: '', items: [{ label: 'Tableau de bord', href: '/admin', match: 'exact' }, { label: 'Audience', href: '/admin/analytics' }, { label: 'Recherches', href: '/admin/recherches' }] },
   {
     title: 'Nomenclature',
     items: [

@@ -9,7 +9,7 @@
 import { query } from './db'
 import type { SearchResult } from './db-types'
 import { conditionsAvancees, type AdvancedSearchCondition } from './conditions-avancees'
-import { construireIndexRecherche, rechercher, type IndexRecherche, type ReponseMoteur, type Synonyme } from './moteur-recherche'
+import { construireIndexRecherche, lignesDeCible, rechercher, type IndexRecherche, type OptionsMoteur, type ReponseMoteur, type Synonyme } from './moteur-recherche'
 
 const INDEX_TTL_MS = 10 * 60 * 1000
 
@@ -64,6 +64,15 @@ async function getIndex(): Promise<Index> {
 /** À appeler après un import de nomenclature : l'index est reconstruit à la prochaine recherche de cette instance. */
 export function invaliderRechercheIndex(): void {
   g._rechercheCache = null
+}
+
+/** Réponse brute du moteur, pour le suivi des recherches (lib/recherche-suivi.ts). */
+export async function interroger(q: string, options: OptionsMoteur = {}): Promise<ReponseMoteur<SearchResult>> {
+  return rechercher(await getIndex(), q, options)
+}
+
+export async function viser(cible: string): Promise<SearchResult[]> {
+  return lignesDeCible(await getIndex(), cible)
 }
 
 export type FiltresRecherche = {

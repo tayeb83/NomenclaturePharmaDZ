@@ -236,6 +236,12 @@ Tests : `npm run test:demandes`.
 - **Article d'explication** : `lib/articles-cim11.ts` (FR + AR, indications du RCP et codes CIM-11). Visuels dans `public/articles/cim11/`.
 - Langue d'une page : `langueDuChemin` (`lib/i18n.ts`) ; un article arabe a un slug terminé par `-ar`.
 
+### 🔎 Recherche libre et suivi (`sql/52_recherches_suivi.sql`)
+
+- Moteur : `lib/moteur-recherche.ts`, nomenclature gardée en mémoire (`lib/recherche-index.ts`). Une recherche décevante s'ajoute à `tests/search/temoins.test.ts`.
+- `/admin/recherches` : termes sans résultat, fautes corrigées, dosages ou formes absents ; ajout de synonymes (`search_synonyms`). Site seulement, aucun identifiant de visiteur, purge à 12 mois (30 jours pour un terme saisi une fois).
+- Mise en route : `psql "$DATABASE_URL" -f sql/52_recherches_suivi.sql`. Tests : `npm run test:search` (partie base : `TEST_DATABASE_URL`).
+
 ### 💬 Messages des visiteurs (`sql/51_avis.sql`)
 - Accès : menu du haut, encadré avant le pied de page (`AvisAcces.tsx`) et bouton « Votre avis » au bord de l'écran (`components/avis/`, toutes les pages sauf l'admin ; dans la barre du bas sur les fiches en mobile) et page `/contact` :
   idée, erreur, critique ou autre, e-mail facultatif, page et titre de la fiche joints. Lecture dans `/admin/avis`, compteur dans le menu et le tableau de bord.
