@@ -5,6 +5,7 @@
 
 import { query, queryOne } from './db'
 import type { Enregistrement, Retrait, NonRenouvele, SearchResult, Stats, MedicamentDetail, AtcCode, CriticalMedicament } from './db'
+import { decouperRequete, preciser } from './recherche-mots'
 import { buildQueryKeys, foldPhonetic, foldSkeleton, hasArabic } from './search-normalize'
 
 const schemaFeatureCache = new Map<string, boolean>()
@@ -393,6 +394,8 @@ export async function searchMedicaments(
     advanced?: AdvancedSearchCondition[]
     /** Recherche par substance (DCI) : tous les médicaments de la DCI, par ordre alphabétique. */
     dciMode?: boolean
+    /** Tous ces mots, dans n'importe quel ordre, au lieu de la phrase `q` telle quelle (qui sert encore au classement). */
+    mots?: string[]
   }
 ): Promise<SearchResult[]> {
   const trimmedQuery = q.trim()
@@ -413,7 +416,7 @@ export async function searchMedicaments(
   const effectiveScope = activeOnly ? 'enregistrement' : scope
   const scopeFilter = scopeConditions[effectiveScope] ?? ''
 
-  const searchPattern = `%${trimmedQuery}%`
+  const searchPattern = filters?.mots?.length ? filters.mots.map((m) => `%${escapeLikeValue(m)}%`) : [`%${trimmedQuery}%`]
   const laboPattern = `%${labo}%`
   const substancePattern = `%${substance}%`
 
@@ -504,7 +507,7 @@ export async function searchMedicaments(
       ${criticalJoinEnr}
       WHERE (
         $1 = ''
-        OR UNACCENT(CONCAT_WS(' ', e.n_enreg, e.dci, e.nom_marque, e.forme, e.dosage, e.labo, e.pays, e.type_prod, e.statut, e.annee::TEXT, ${codeAtcEnr})) ILIKE UNACCENT($2)
+        OR UNACCENT(CONCAT_WS(' ', e.n_enreg, e.dci, e.nom_marque, e.forme, e.dosage, e.labo, e.pays, e.type_prod, e.statut, e.annee::TEXT, ${codeAtcEnr})) ILIKE ALL (ARRAY(SELECT UNACCENT(m) FROM UNNEST($2::TEXT[]) AS m))
       )
       AND ($3 = '' OR UNACCENT(COALESCE(e.labo, '')) ILIKE UNACCENT($4))
       AND ($5 = '' OR UNACCENT(COALESCE(e.dci, '')) ILIKE UNACCENT($6))
@@ -525,7 +528,7 @@ export async function searchMedicaments(
       ${criticalJoinRet}
       WHERE (
         $1 = ''
-        OR UNACCENT(CONCAT_WS(' ', r.n_enreg, r.dci, r.nom_marque, r.forme, r.dosage, r.labo, r.pays, r.type_prod, r.statut, r.motif_retrait, ${codeAtcRet})) ILIKE UNACCENT($2)
+        OR UNACCENT(CONCAT_WS(' ', r.n_enreg, r.dci, r.nom_marque, r.forme, r.dosage, r.labo, r.pays, r.type_prod, r.statut, r.motif_retrait, ${codeAtcRet})) ILIKE ALL (ARRAY(SELECT UNACCENT(m) FROM UNNEST($2::TEXT[]) AS m))
       )
       AND ($3 = '' OR UNACCENT(COALESCE(r.labo, '')) ILIKE UNACCENT($4))
       AND ($5 = '' OR UNACCENT(COALESCE(r.dci, '')) ILIKE UNACCENT($6))
@@ -547,7 +550,7 @@ export async function searchMedicaments(
       ${criticalJoinNon}
       WHERE (
         $1 = ''
-        OR UNACCENT(CONCAT_WS(' ', n.n_enreg, n.dci, n.nom_marque, n.forme, n.dosage, n.labo, n.pays, n.type_prod, n.statut, n.date_final::TEXT, ${codeAtcNon})) ILIKE UNACCENT($2)
+        OR UNACCENT(CONCAT_WS(' ', n.n_enreg, n.dci, n.nom_marque, n.forme, n.dosage, n.labo, n.pays, n.type_prod, n.statut, n.date_final::TEXT, ${codeAtcNon})) ILIKE ALL (ARRAY(SELECT UNACCENT(m) FROM UNNEST($2::TEXT[]) AS m))
       )
       AND ($3 = '' OR UNACCENT(COALESCE(n.labo, '')) ILIKE UNACCENT($4))
       AND ($5 = '' OR UNACCENT(COALESCE(n.dci, '')) ILIKE UNACCENT($6))
@@ -573,7 +576,7 @@ export async function searchMedicaments(
       FROM enregistrements e
       WHERE (
         $1 = ''
-        OR UNACCENT(CONCAT_WS(' ', e.n_enreg, e.dci, e.nom_marque, e.forme, e.dosage, e.labo, e.pays, e.type_prod, e.statut, e.annee::TEXT)) ILIKE UNACCENT($2)
+        OR UNACCENT(CONCAT_WS(' ', e.n_enreg, e.dci, e.nom_marque, e.forme, e.dosage, e.labo, e.pays, e.type_prod, e.statut, e.annee::TEXT)) ILIKE ALL (ARRAY(SELECT UNACCENT(m) FROM UNNEST($2::TEXT[]) AS m))
       )
       AND ($3 = '' OR UNACCENT(COALESCE(e.labo, '')) ILIKE UNACCENT($4))
       AND ($5 = '' OR UNACCENT(COALESCE(e.dci, '')) ILIKE UNACCENT($6))
@@ -592,7 +595,7 @@ export async function searchMedicaments(
       FROM retraits r
       WHERE (
         $1 = ''
-        OR UNACCENT(CONCAT_WS(' ', r.n_enreg, r.dci, r.nom_marque, r.forme, r.dosage, r.labo, r.pays, r.type_prod, r.statut, r.motif_retrait)) ILIKE UNACCENT($2)
+        OR UNACCENT(CONCAT_WS(' ', r.n_enreg, r.dci, r.nom_marque, r.forme, r.dosage, r.labo, r.pays, r.type_prod, r.statut, r.motif_retrait)) ILIKE ALL (ARRAY(SELECT UNACCENT(m) FROM UNNEST($2::TEXT[]) AS m))
       )
       AND ($3 = '' OR UNACCENT(COALESCE(r.labo, '')) ILIKE UNACCENT($4))
       AND ($5 = '' OR UNACCENT(COALESCE(r.dci, '')) ILIKE UNACCENT($6))
@@ -612,7 +615,7 @@ export async function searchMedicaments(
       FROM non_renouveles n
       WHERE (
         $1 = ''
-        OR UNACCENT(CONCAT_WS(' ', n.n_enreg, n.dci, n.nom_marque, n.forme, n.dosage, n.labo, n.pays, n.type_prod, n.statut, n.date_final::TEXT)) ILIKE UNACCENT($2)
+        OR UNACCENT(CONCAT_WS(' ', n.n_enreg, n.dci, n.nom_marque, n.forme, n.dosage, n.labo, n.pays, n.type_prod, n.statut, n.date_final::TEXT)) ILIKE ALL (ARRAY(SELECT UNACCENT(m) FROM UNNEST($2::TEXT[]) AS m))
       )
       AND ($3 = '' OR UNACCENT(COALESCE(n.labo, '')) ILIKE UNACCENT($4))
       AND ($5 = '' OR UNACCENT(COALESCE(n.dci, '')) ILIKE UNACCENT($6))
@@ -890,6 +893,23 @@ export async function searchMedicamentsTolerant(
   const strict = await searchMedicaments(q, scope, limit, filters)
   if (strict.length > 0) return { ...info, results: strict }
 
+  // Requête complète (« TAHOR 20 mg, comprimé pelliculé ») : le nom cherche, le dosage et la forme précisent.
+  const decoupe = hasArabic(q) ? null : decouperRequete(q)
+  const nom = decoupe?.mots.join(' ') ?? q.trim()
+  const affiner = (rows: SearchResult[]) => {
+    const p = decoupe ? preciser(rows, decoupe) : { lignes: rows, exact: true }
+    return { exact: p.exact, results: p.lignes.slice(0, limit) }
+  }
+  // Affiner après coup demande un lot plus large que la page affichée.
+  const lot = decoupe ? Math.max(limit, DCI_MODE_MIN_LIMIT) : limit
+  if (decoupe) {
+    const parMots = await searchMedicaments(nom, scope, lot, { ...filters, mots: decoupe.mots })
+    if (parMots.length > 0) {
+      const { exact, results } = affiner(parMots)
+      return { ...info, fuzzy: !exact, results }
+    }
+  }
+
   // Le repli flou ne s'applique qu'aux recherches texte simples :
   // les filtres labo/substance/avancés gardent une sémantique stricte.
   const trimmedQuery = q.trim()
@@ -902,23 +922,23 @@ export async function searchMedicamentsTolerant(
     return { ...info, results: strict }
   }
 
-  const keys = buildQueryKeys(trimmedQuery)
+  const keys = buildQueryKeys(nom)
   const effectiveScope = filters?.activeOnly ? 'enregistrement' : scope
 
   // 1. Synonymie : nom commercial étranger / appellation populaire / arabe → DCI
   const synonym = await findSynonymTarget(keys.raw, keys.normalized)
   if (synonym) {
-    const viaSynonym = await searchMedicaments(synonym.target, scope, limit, { activeOnly: filters?.activeOnly, dciMode: true })
+    const viaSynonym = await searchMedicaments(synonym.target, scope, lot, { activeOnly: filters?.activeOnly, dciMode: true })
     if (viaSynonym.length > 0) {
-      return { fuzzy: true, matchedTerm: synonym.target, synonymTerm: synonym.term, results: viaSynonym }
+      return { fuzzy: true, matchedTerm: synonym.target, synonymTerm: synonym.term, results: affiner(viaSynonym).results }
     }
   }
 
   // 2. Trigram + phonétique sur DCI / nom de marque
   if (keys.normalized.length >= 3) {
-    const fuzzy = await searchFuzzyByName(keys.normalized, keys.phonetic, effectiveScope, limit)
+    const fuzzy = await searchFuzzyByName(keys.normalized, keys.phonetic, effectiveScope, lot)
     if (fuzzy.length > 0) {
-      return { fuzzy: true, matchedTerm: null, synonymTerm: null, results: fuzzy }
+      return { fuzzy: true, matchedTerm: null, synonymTerm: null, results: affiner(fuzzy).results }
     }
   }
 
