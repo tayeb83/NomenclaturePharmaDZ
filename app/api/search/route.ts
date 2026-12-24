@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { results: bruts, fuzzy, matchedTerm, synonymTerm, total, tronque, facettes, selection, ignores, allergie: bilanAllergie } =
+    const { results: bruts, fuzzy, matchedTerm, synonymTerm, lecture, total, facettes, selection, ignores, allergie: bilanAllergie } =
       await rechercheAvecFacettes(q, scope, limit, { labo, substance, activeOnly, advanced, dciMode }, choixFacettes, allergie)
     // Pastilles RCP (📄 et feux grossesse, conduite, rein) : une requête de plus, jamais bloquante
     const results = await avecPastillesRcp(bruts)
@@ -45,10 +45,12 @@ export async function GET(request: NextRequest) {
       fuzzy,
       matchedTerm,
       synonymTerm,
+      /** ce que le moteur a compris, corrigé ou n'a pas trouvé, et des noms proches (jamais mêlés aux résultats) */
+      lecture,
       /** lignes qui respectent les facettes choisies, avant troncature à `limit` */
       total,
-      /** le lot analysé est plein : les compteurs de facettes ne couvrent que les premiers résultats */
-      tronque,
+      /** conservé pour les clients existants : les compteurs couvrent désormais tous les résultats */
+      tronque: false,
       facettes,
       selection,
       ignores,

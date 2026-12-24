@@ -3,6 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { hasAdminRole } from '@/lib/admin-auth'
 import { NOMENCLATURE_TAG } from '@/lib/medicament-cache'
 import { invaliderGuideIndex } from '@/lib/guide'
+import { invaliderRechercheIndex } from '@/lib/recherche-index'
 import { invaliderOntologie } from '@/lib/ontologie'
 import { synchroniserTerminologies } from '@/lib/terminologies'
 import { getPool } from '@/lib/db'
@@ -408,6 +409,8 @@ export async function POST(req: NextRequest) {
     revalidateTag(NOMENCLATURE_TAG)
     // Index de la recherche guidée (Lab) : reconstruit à la prochaine requête de cette instance.
     invaliderGuideIndex()
+    // Recherche libre : même principe.
+    invaliderRechercheIndex()
     // Ontologie produit (Lab) : recalculée à la prochaine requête de cette instance.
     invaliderOntologie()
     // Référentiel terminologique : relie les nouvelles fiches à l'EDQM et à l'UCUM (sql/39_terminologies.sql).

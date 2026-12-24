@@ -7,7 +7,7 @@
  */
 
 import { query } from './db'
-import { searchMedicamentsTolerant } from './queries'
+import { searchMedicamentsTolerant } from './recherche-index'
 
 export type SuggestionKind = 'marque' | 'dci' | 'labo'
 export type Suggestion = { kind: SuggestionKind; label: string; sub: string | null; n: number }
@@ -48,13 +48,14 @@ export async function suggestSearch(raw: string): Promise<Suggestion[]> {
 
   // Repli tolérant : fautes de frappe, arabe, arabizi, noms étrangers.
   try {
-    const { results, matchedTerm } = await searchMedicamentsTolerant(q, 'enregistrement', 12)
+    const { results: tous, matchedTerm } = await searchMedicamentsTolerant(q, 'enregistrement')
+    const results = tous.slice(0, 12)
     const out: Suggestion[] = []
     // La ou les substances retrouvées d'abord : c'est ce que le visiteur cherchait.
     const dcis = new Set<string>()
     if (matchedTerm) dcis.add(matchedTerm.trim().toUpperCase())
     for (const r of results) if (r.dci && dcis.size < 2) dcis.add(r.dci.trim().toUpperCase())
-    for (const d of dcis) out.push({ kind: 'dci', label: d, sub: null, n: results.filter(r => r.dci?.trim().toUpperCase() === d).length })
+    for (const d of dcis) out.push({ kind: 'dci', label: d, sub: null, n: tous.filter(r => r.dci?.trim().toUpperCase() === d).length })
     const seen = new Set<string>()
     for (const r of results) {
       const label = r.nom_marque?.trim()

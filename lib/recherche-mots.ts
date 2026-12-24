@@ -24,14 +24,17 @@ const MOTS_FORME = new RegExp(`^(?:${[
   'injectables?', 'inj', 'buvables?', 'buv', 'perfusions?', 'perf', 'cremes?', 'pommades?', 'gels?', 'collyres?', 'suppositoires?', 'ovules?', 'sachets?',
   'gouttes?', 'granules?', 'lyophilisats?', 'emulsions?', 'lotions?', 'patchs?', 'dispositifs?', 'transdermiques?', 'inhalations?', 'nasale?s?',
   'ophtalmiques?', 'ampoules?', 'flacons?', 'seringues?', 'preremplie?s?', 'liberation', 'prolongee', 'modifiee', 'gastro', 'resistante?s?',
-  'gastroresistante?s?', 'croquer', 'sucer',
+  'gastroresist(?:ante?s?)?', 'croquer', 'sucer', 'efferv', 'orodisp', 'inhal', 'grle?s?', 'suppos?', 'oral',
 ].join('|')})$`)
 const LIAISON = new Set(['a', 'au', 'de', 'd', 'du', 'des', 'en', 'et', 'pour', 'la', 'le', 'les', 'l', 'ou'])
 
 export type RequeteDecoupee = { mots: string[]; dosage: string | null; forme: string | null }
 
-/** Sépare nom, dosage et forme ; null si la requête n'a qu'un mot (rien à séparer) ou aucun nom exploitable. */
-export function decouperRequete(q: string): RequeteDecoupee | null {
+/**
+ * Sépare nom, dosage et forme ; null si la requête n'a qu'un mot (rien à séparer) ou aucun nom exploitable.
+ * `sansNom` accepte aussi « sirop 250 mg », où la forme et le dosage sont toute la demande.
+ */
+export function decouperRequete(q: string, sansNom = false): RequeteDecoupee | null {
   let reste = q.replace(/[®™]/g, ' ').replace(/\s+/g, ' ').trim()
   const doses = reste.match(DOSE)
   reste = reste.replace(DOSE, ' , ')
@@ -47,6 +50,7 @@ export function decouperRequete(q: string): RequeteDecoupee | null {
     if (MOTS_FORME.test(m)) forme.push(mot)
     else if (LIAISON.has(m)) { if (forme.length) forme.push(mot) } else mots.push(mot)
   }
+  if (sansNom && !mots.length && (forme.length || (dosage && /\p{L}|%/u.test(dosage)))) return { mots, dosage, forme: forme.join(' ') || null }
   if (!mots.some(m => (m.match(/\p{L}/gu) ?? []).length >= 3)) return null
   if (mots.length === 1 && !dosage && !forme.length) return null
   return { mots, dosage, forme: forme.length ? forme.join(' ') : null }
@@ -68,12 +72,23 @@ function memeDosage(l: LigneRecherche, demande: string): boolean {
   return (l.dosage ?? '').split(/[/+]/).some(t => { const x = normaliserDosage(t); return x.reconnu && x.id === cherche.id })
 }
 
-const motsForme = (raw: string | null | undefined) => plier(normaliserForme(raw).fr).split(/[^a-z0-9]+/).filter(m => m && !LIAISON.has(m))
+// Une même forme revient sur des milliers de lignes : le découpage est gardé.
+const FORMES = new Map<string, string[]>()
+function motsForme(raw: string | null | undefined): string[] {
+  const cle = raw ?? ''
+  let mots = FORMES.get(cle)
+  if (!mots) {
+    mots = plier(normaliserForme(raw).fr).split(/[^a-z0-9]+/).filter(m => m && !LIAISON.has(m))
+    if (FORMES.size >= 10000) FORMES.clear()
+    FORMES.set(cle, mots)
+  }
+  return mots
+}
 
 /** « comprimé » accepte « comprimé pelliculé » ; « comprimé pelliculé » n'accepte pas « comprimé ». */
 function memeForme(l: LigneRecherche, demande: string): boolean {
-  const ligne = new Set(motsForme(l.forme))
-  return motsForme(demande).every(m => ligne.has(m))
+  const ligne = motsForme(l.forme)
+  return motsForme(demande).every(m => ligne.includes(m))
 }
 
 /** Précise la liste par le dosage puis par la forme ; un critère que rien ne respecte est ignoré, et `exact` est faux. */

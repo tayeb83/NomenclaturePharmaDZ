@@ -5,7 +5,7 @@ import type { Article } from './articles'
  * Chaque exemple est vérifié par tests/search/article-fautes.test.ts contre lib/search-normalize.ts :
  *  - EXEMPLES_MEME_CLE : la saisie et le nom officiel ont la même clé phonétique (foldPhonetic) ;
  *  - EXEMPLES_ARABE : la saisie arabe et le nom officiel ont le même squelette consonantique (foldSkeleton) ;
- *  - EXEMPLES_PROCHES : clés différentes, mais assez ressemblantes pour le repli par trigrammes (seuil 0,34 de queries.ts).
+ *  - EXEMPLES_PROCHES : clés différentes, mais à une lettre près (correction d'orthographe de lib/moteur-recherche.ts).
  * Si une règle de recherche change, le test dit quel exemple retirer de l'article.
  * Visuels : public/articles/recherche/ et assets/articles/recherche-fautes.png (vignette de partage).
  */

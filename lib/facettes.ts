@@ -36,7 +36,7 @@ const RANG_VOIE = new Map<string, number>(VOIES.map((v, i) => [v.id, i]))
 
 // Les mêmes écritures reviennent sans cesse d'une recherche à l'autre : on garde le calcul.
 const CACHE = new Map<string, Axes>()
-const CACHE_MAX = 6000
+const CACHE_MAX = 30000 // au-dessus du nombre de lignes de la nomenclature : une liste entière doit y tenir
 
 export function axesDeLigne(l: LigneRecherche): Axes {
   const cle = `${l.forme ?? ''}\u0001${l.dosage ?? ''}\u0001${l.dci ?? ''}\u0001${(l.statut ?? '').slice(0, 1).toLowerCase()}`
