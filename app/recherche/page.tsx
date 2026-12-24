@@ -73,7 +73,7 @@ const FACETTES_VIDES = { voie: [], forme: [], dosage: [], origine: [] }
 async function searchDrugs(query: string, scope: string, filters: SearchFilters, choix: FacetteSel, allergie: AllergieChoisie | null = null): Promise<RechercheFacettes> {
   const hasAdvanced = (filters.advanced || []).some((condition) => condition.value?.trim())
   if (!query.trim() && !filters.labo?.trim() && !filters.substance?.trim() && !hasAdvanced) {
-    return { results: [], fuzzy: false, matchedTerm: null, synonymTerm: null, total: 0, tronque: false, facettes: FACETTES_VIDES, selection: {}, ignores: [], allergie: null }
+    return { results: [], fuzzy: false, matchedTerm: null, synonymTerm: null, lecture: null, total: 0, facettes: FACETTES_VIDES, selection: {}, ignores: [], allergie: null }
   }
   return rechercheAvecFacettes(query, scope, 60, filters, choix, allergie)
 }
@@ -116,9 +116,8 @@ export default async function RecherchePage({
   let facettes: RechercheFacettes['facettes'] = FACETTES_VIDES
   let selectionFacettes: FacetteSel = {}
   let totalFacettes = 0
-  let tronque = false
   let bilanAllergie: RechercheFacettes['allergie'] = null
-  let fuzzyInfo: { fuzzy: boolean; matchedTerm: string | null; synonymTerm: string | null } = { fuzzy: false, matchedTerm: null, synonymTerm: null }
+  let fuzzyInfo: Pick<RechercheFacettes, 'fuzzy' | 'matchedTerm' | 'synonymTerm' | 'lecture'> = { fuzzy: false, matchedTerm: null, synonymTerm: null, lecture: null }
   let searchError = false
   try {
     // Onglet guidé : ses paramètres (voie, forme, dosage…) n'ont pas le sens des facettes ; pas de recherche côté serveur.
@@ -128,9 +127,8 @@ export default async function RecherchePage({
     facettes = response.facettes
     selectionFacettes = response.selection
     totalFacettes = response.total
-    tronque = response.tronque
     bilanAllergie = response.allergie
-    fuzzyInfo = { fuzzy: response.fuzzy, matchedTerm: response.matchedTerm, synonymTerm: response.synonymTerm }
+    fuzzyInfo = { fuzzy: response.fuzzy, matchedTerm: response.matchedTerm, synonymTerm: response.synonymTerm, lecture: response.lecture }
   } catch {
     searchError = true
   }
@@ -155,7 +153,6 @@ export default async function RecherchePage({
             initialFacettes={facettes}
             initialFacSel={selectionFacettes}
             initialTotal={totalFacettes}
-            initialTronque={tronque}
             initialAllergie={allergieChoisie}
             initialAllergieBilan={bilanAllergie}
             initialAdvancedOpen={resolvedSearchParams.avancee === '1'}

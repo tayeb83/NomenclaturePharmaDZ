@@ -1,28 +1,22 @@
 /**
  * DwaDZ — Recherche avec facettes (voie, forme, dosage, origine).
  *
- * Les facettes sont calculées sur un lot de résultats plus large que la page affichée (POOL_FACETTES) : choisir
- * « sirop » doit montrer les sirops de toute la requête, pas seulement ceux des 30 premières lignes. Les lignes
- * renvoyées sont ensuite celles du lot qui respectent les choix, tronquées à `limit`.
- * Le lot est borné : au-delà, `tronque` est vrai et l'interface le dit.
+ * Les facettes sont calculées sur TOUTES les lignes trouvées : choisir « sirop » doit montrer les sirops de toute la
+ * requête, pas seulement ceux des 30 premières lignes. Les lignes renvoyées sont celles qui respectent les choix,
+ * tronquées à `limit`.
  */
 
-import { searchMedicamentsTolerant, type TolerantSearchResponse } from './queries'
+import { searchMedicamentsTolerant, type FiltresRecherche, type TolerantSearchResponse } from './recherche-index'
 import type { SearchResult } from './db-types'
 import { appliquerFacettes, type Facettes, type Facette, type FacetteSel } from './facettes'
 import { filtreAllergie } from './allergies-core.ts'
 
-/** Même ordre de grandeur que la liste d'une DCI (DCI_MODE_MIN_LIMIT dans lib/queries.ts). */
-export const POOL_FACETTES = 300
-
-type Filtres = Parameters<typeof searchMedicamentsTolerant>[3]
-
-export type RechercheFacettes = Omit<TolerantSearchResponse, 'results'> & {
+export type RechercheFacettes = Omit<TolerantSearchResponse, 'results' | 'lecture'> & {
+  /** null quand rien n'a été cherché */
+  lecture: TolerantSearchResponse['lecture'] | null
   results: SearchResult[]
   /** nombre de lignes qui respectent les choix (avant troncature à `limit`) */
   total: number
-  /** le lot analysé est plein : les compteurs ne couvrent que les premiers résultats */
-  tronque: boolean
   facettes: Facettes
   selection: FacetteSel
   ignores: Facette[]
@@ -37,11 +31,11 @@ export async function rechercheAvecFacettes(
   q: string,
   scope: string,
   limit: number,
-  filtres: Filtres,
+  filtres: FiltresRecherche,
   choix: FacetteSel = {},
   allergie: ChoixAllergieRecherche | null = null,
 ): Promise<RechercheFacettes> {
-  const rep = await searchMedicamentsTolerant(q, scope, Math.max(limit, POOL_FACETTES), filtres)
+  const rep = await searchMedicamentsTolerant(q, scope, filtres)
   // Allergie connue : avant les facettes, pour que leurs compteurs ne comptent pas ce qui est masqué.
   // Seule la substance ou la classe DE l'allergie choisie est visée : aucune allergie croisée.
   let lignes = rep.results
@@ -66,10 +60,9 @@ export async function rechercheAvecFacettes(
     bilanAllergie.signales_total = f.rows.filter(r => r.allergie).length
   }
   return {
-    fuzzy: rep.fuzzy, matchedTerm: rep.matchedTerm, synonymTerm: rep.synonymTerm,
+    fuzzy: rep.fuzzy, matchedTerm: rep.matchedTerm, synonymTerm: rep.synonymTerm, lecture: rep.lecture,
     results: affichees,
     total: f.rows.length,
-    tronque: rep.results.length >= POOL_FACETTES,
     facettes: f.facettes, selection: f.selection, ignores: f.ignores,
     allergie: bilanAllergie,
   }

@@ -920,7 +920,7 @@
       state.search.facettes = data.facettes || null;
       state.search.facets = data.selection || {};
       state.search.bilanAllergie = data.allergie || null;
-      state.search.info = { q: q, fuzzy: !!data.fuzzy, matchedTerm: data.matchedTerm || null, synonymTerm: data.synonymTerm || null };
+      state.search.info = { q: q, fuzzy: !!data.fuzzy, matchedTerm: data.matchedTerm || null, synonymTerm: data.synonymTerm || null, lecture: data.lecture || null };
       pushRecentSearch(q);
       renderRecentChips();
       renderSearchResults();
@@ -966,10 +966,26 @@
   function searchInfoHtml() {
     var info = state.search.info;
     if (!info || !info.fuzzy || !state.search.items.length) return '';
+    var ignores = (info.lecture && info.lecture.compris && info.lecture.compris.sansIgnore) || [];
+    if (ignores.length) return '<div class="search-astuce">⚠️ ' + escapeHtml(t('search.sans', { mots: ignores.join(', ') })) + '</div>';
+    var corr = ((info.lecture && info.lecture.corrections) || []).filter(function (c) { return c.par === 'orthographe'; });
     var msg = info.matchedTerm
       ? t(info.synonymTerm ? 'search.fuzzy.substanceSyn' : 'search.fuzzy.substance', { q: info.q, terme: info.matchedTerm, syn: info.synonymTerm })
-      : t('search.fuzzy.closest', { q: info.q });
+      : corr.length
+        ? corr.map(function (c) { return t('search.fuzzy.corrige', { q: c.de, terme: c.vers.slice(0, 4).join(', ').toUpperCase() }); }).join(' ')
+        : t(info.lecture ? 'search.fuzzy.presentation' : 'search.fuzzy.closest', { q: info.q });
     return '<div class="search-astuce">💡 ' + escapeHtml(msg) + '</div>';
+  }
+
+  // Rien trouvé : dire quel mot manque et proposer, à part, des noms proches (jamais une autre substance à la place).
+  function searchProchesHtml() {
+    var l = state.search.info && state.search.info.lecture;
+    if (!l || (!l.introuvable.length && !l.proches.length)) return '';
+    return '<div class="search-astuce">' +
+      (l.introuvable.length ? escapeHtml(t('search.introuvable', { mots: l.introuvable.join(', ') })) : '') +
+      (l.proches.length ? '<div>' + escapeHtml(t('search.proches')) + '</div><div class="recent-chips">' + l.proches.map(function (n) {
+        return '<button type="button" class="chip" dir="ltr" data-proche="' + escapeHtml(n) + '">' + escapeHtml(n) + '</button>';
+      }).join('') + '</div>' : '') + '</div>';
   }
 
   // Bandeau du filtre « allergie connue » actif, avec ce que le serveur a trouvé.
@@ -1011,7 +1027,10 @@
     renderSearchFacets();
     var bandeau = allergieBannerHtml();
     if (state.search.items.length === 0) {
-      searchList.innerHTML = bandeau + '<div class="empty-state">' + escapeHtml(t('empty.search')) + '</div>';
+      searchList.innerHTML = bandeau + '<div class="empty-state">' + escapeHtml(t('empty.search')) + '</div>' + searchProchesHtml();
+      searchList.querySelectorAll('[data-proche]').forEach(function (b) {
+        b.addEventListener('click', function () { searchQuery.value = b.getAttribute('data-proche'); runSearch(); });
+      });
       bindAllergieClear();
       return;
     }

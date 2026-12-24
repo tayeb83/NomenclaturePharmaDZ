@@ -19,6 +19,7 @@ import type { AllergieChoisie, ModeAllergie } from '@/lib/allergies-params'
 import Link from 'next/link'
 import { Bandeau } from '@/components/layout/Bandeau'
 import { ModesRecherche, PanneauGarde } from '@/components/search/ModesRecherche'
+import type { LectureRecherche } from '@/lib/recherche-index'
 
 // Recherche guidée (Lab) : chargée seulement quand on ouvre l'onglet.
 const GuideClient = dynamic(() => import('@/app/lab/guide/GuideClient').then(m => m.GuideClient), { ssr: false })
@@ -118,9 +119,11 @@ type FuzzyInfo = {
   fuzzy: boolean
   matchedTerm: string | null
   synonymTerm: string | null
+  /** mots corrigés, mots introuvables et noms proches (lib/moteur-recherche.ts) */
+  lecture: LectureRecherche | null
 }
 
-const NO_FUZZY: FuzzyInfo = { fuzzy: false, matchedTerm: null, synonymTerm: null }
+const NO_FUZZY: FuzzyInfo = { fuzzy: false, matchedTerm: null, synonymTerm: null, lecture: null }
 
 export function SearchClient({
   initialQuery,
@@ -139,7 +142,6 @@ export function SearchClient({
   initialFacettes = FACETTES_VIDES,
   initialFacSel = {},
   initialTotal = 0,
-  initialTronque = false,
   initialAllergie = null,
   initialAllergieBilan = null,
   basePath = '/recherche',
@@ -166,7 +168,6 @@ export function SearchClient({
   initialFacSel?: FacetteSel
   /** Lignes qui respectent les facettes, avant troncature de la liste affichée. */
   initialTotal?: number
-  initialTronque?: boolean
   /** Allergie connue (?allergie=…&allergie_mode=…) : signaler ou masquer les présentations concernées. */
   initialAllergie?: AllergieChoisie | null
   initialAllergieBilan?: BilanAllergie
@@ -205,10 +206,10 @@ export function SearchClient({
   const [advanced, setAdvanced] = useState<AdvancedSearchCondition[]>(initialAdvanced.length ? initialAdvanced : [{ field: 'dci', operator: 'contains', value: '', bool: 'AND' }])
   const [results, setResults] = useState<SearchResult[]>(initialResults)
   const [fuzzyInfo, setFuzzyInfo] = useState<FuzzyInfo>(initialFuzzyInfo ?? NO_FUZZY)
+  const corriges = (fuzzyInfo.lecture?.corrections ?? []).filter(c => c.par === 'orthographe')
   const [facettes, setFacettes] = useState<Facettes>(initialFacettes)
   const [facSel, setFacSel] = useState<FacetteSel>(initialFacSel)
   const [totalServeur, setTotalServeur] = useState(initialTotal)
-  const [tronque, setTronque] = useState(initialTronque)
   // Lue par syncUrl et search sans les re-créer à chaque clic sur une facette.
   const facRef = useRef<FacetteSel>(initialFacSel)
   // L'allergie connue reste choisie d'une saisie à l'autre (contrairement aux facettes) : c'est une donnée du patient, pas de la liste.
@@ -261,11 +262,10 @@ export function SearchClient({
       setResults(data.results || [])
       setFacettes(data.facettes ?? FACETTES_VIDES)
       setTotalServeur(data.total ?? (data.results || []).length)
-      setTronque(Boolean(data.tronque))
       setBilanAllergie(data.allergie ?? null)
       // le serveur retire les choix devenus impossibles : on s'aligne sur ce qu'il a réellement appliqué
       if (data.selection) { facRef.current = data.selection; setFacSel(data.selection) }
-      setFuzzyInfo(data.fuzzy ? { fuzzy: true, matchedTerm: data.matchedTerm ?? null, synonymTerm: data.synonymTerm ?? null } : NO_FUZZY)
+      setFuzzyInfo({ fuzzy: Boolean(data.fuzzy), matchedTerm: data.matchedTerm ?? null, synonymTerm: data.synonymTerm ?? null, lecture: data.lecture ?? null })
     } catch {
       setResults([])
       setFuzzyInfo(NO_FUZZY)
@@ -715,17 +715,30 @@ export function SearchClient({
             </div>
           )}
 
-          {!loading && fuzzyInfo.fuzzy && results.length > 0 && (
+          {!loading && fuzzyInfo.fuzzy && results.length > 0 && !(fuzzyInfo.lecture?.compris.sansIgnore.length && !fuzzyInfo.matchedTerm && !corriges.length) && (
             <div className="rech-astuce">
               {fuzzyInfo.matchedTerm ? (
                 ar
                   ? <>💡 لم يتم العثور على &laquo;{query}&raquo; في التسمية — نعرض نتائج المادة الفعالة <strong>{fuzzyInfo.matchedTerm}</strong>{fuzzyInfo.synonymTerm ? <> (الاسم الشائع: {fuzzyInfo.synonymTerm})</> : null}.</>
                   : <>💡 &laquo;{query}&raquo; n&apos;est pas dans la nomenclature — résultats pour la substance <strong>{fuzzyInfo.matchedTerm}</strong>{fuzzyInfo.synonymTerm ? <> (nom courant : {fuzzyInfo.synonymTerm})</> : null}.</>
               ) : (
-                ar
-                  ? <>💡 لا توجد نتيجة مطابقة تمامًا لـ &laquo;{query}&raquo; — نعرض أقرب النتائج (تصحيح إملائي/صوتي).</>
-                  : <>💡 Aucun résultat exact pour &laquo;&nbsp;{query}&nbsp;&raquo; — voici les résultats les plus proches (correction orthographique/phonétique).</>
+                corriges.length > 0
+                  ? corriges.map(c => (
+                    <span key={c.de} style={{ display: 'block' }}>💡 {ar
+                      ? <>&laquo;{c.de}&raquo; غير موجود في التسمية — بحثنا عن <strong dir="ltr">{c.vers.slice(0, 4).join(', ').toUpperCase()}</strong>.</>
+                      : <>&laquo;&nbsp;{c.de}&nbsp;&raquo; n&apos;est pas dans la nomenclature — recherche de <strong>{c.vers.slice(0, 4).join(', ').toUpperCase()}</strong>.</>}</span>
+                  ))
+                  : ar
+                    ? <>💡 لا يوجد تقديم بالجرعة أو الشكل المطلوبين في &laquo;{query}&raquo; — هذه هي التقديمات الأخرى.</>
+                    : <>💡 Aucune présentation n&apos;a exactement le dosage ou la forme de &laquo;&nbsp;{query}&nbsp;&raquo; — voici les autres présentations.</>
               )}
+            </div>
+          )}
+          {!loading && results.length > 0 && (fuzzyInfo.lecture?.compris.sansIgnore.length ?? 0) > 0 && (
+            <div className="rech-astuce" role="status">
+              {ar
+                ? <>⚠️ &laquo;بدون {fuzzyInfo.lecture!.compris.sansIgnore.join('، ')}&raquo; غير متحقَّق منه: التسمية لا تذكر السواغات. راجع النشرة.</>
+                : <>⚠️ &laquo;&nbsp;sans {fuzzyInfo.lecture!.compris.sansIgnore.join(', ')}&nbsp;&raquo; n&apos;est pas vérifié : la nomenclature n&apos;indique pas les excipients. Consultez la notice.</>}
             </div>
           )}
           {allergie && (() => {
@@ -761,8 +774,20 @@ export function SearchClient({
                   {ar ? ` — عرض ${results.length} من ${totalServeur}، ضيّق النتائج بالمرشحات` : ` · ${results.length} affichés sur ${totalServeur} : affinez avec les filtres`}
                 </span>
               )}
-              {tronque && Object.keys(facSel).length === 0 && (
-                <span className="search-count-note">{ar ? ' · الأعداد على أول 300 نتيجة' : ' · compteurs sur les 300 premiers résultats'}</span>
+            </div>
+          )}
+          {!loading && aDesCriteres && totalServeur === 0 && fuzzyInfo.lecture && (fuzzyInfo.lecture.introuvable.length > 0 || fuzzyInfo.lecture.proches.length > 0) && (
+            <div className="rech-astuce" role="status">
+              {fuzzyInfo.lecture.introuvable.length > 0 && (ar
+                ? <>لم نجد <strong>{fuzzyInfo.lecture.introuvable.join('، ')}</strong> في التسمية. لا نستبدله بمادة أخرى.</>
+                : <><strong>{fuzzyInfo.lecture.introuvable.join(', ')}</strong> est introuvable dans la nomenclature. Aucune autre substance n&apos;est affichée à la place.</>)}
+              {fuzzyInfo.lecture.proches.length > 0 && (
+                <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <span>{ar ? 'أسماء قريبة، للتحقق:' : 'Noms proches, à vérifier :'}</span>
+                  {fuzzyInfo.lecture.proches.map(nom => (
+                    <button key={nom} type="button" dir="ltr" className="rech-proche" onClick={() => handleInput(nom, true)}>{nom}</button>
+                  ))}
+                </div>
               )}
             </div>
           )}

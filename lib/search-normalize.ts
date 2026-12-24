@@ -4,10 +4,7 @@
  *
  * Safe à importer côté client (aucune dépendance serveur).
  *
- * IMPORTANT : foldPhonetic() doit rester strictement équivalent à
- * l'expression SQL construite par phoneticFoldSql() dans lib/queries.ts —
- * les deux côtés (requête utilisateur en JS, colonnes en SQL) doivent
- * produire la même clé pour qu'une comparaison trigram ait un sens.
+ * Saisie et noms de la nomenclature passent par les mêmes fonctions (lib/moteur-recherche.ts).
  */
 
 /** Translittération arabe → latin orientée noms de médicaments francophones.
@@ -114,30 +111,8 @@ export function foldPhonetic(text: string): string {
 /**
  * Squelette consonantique : clé phonétique sans voyelles. L'arabe n'écrit pas les voyelles
  * brèves, donc باراسيتامول (barasitamul) et PARACETAMOL (barasetamol) ne se rejoignent que
- * par leurs consonnes : « brstml » des deux côtés. Équivalent SQL : skeletonSql() dans queries.ts.
+ * par leurs consonnes : « brstml » des deux côtés.
  */
 export function foldSkeleton(text: string): string {
   return foldPhonetic(text).replace(/[aeiou]/g, '')
-}
-
-/** Formes normalisées d'une requête utilisateur, prêtes pour le SQL */
-export function buildQueryKeys(rawQuery: string): {
-  raw: string
-  latin: string
-  normalized: string
-  phonetic: string
-  skeleton: string
-  isArabic: boolean
-} {
-  const raw = rawQuery.trim()
-  const isArabic = hasArabic(raw)
-  const latin = isArabic ? transliterateArabic(raw) : raw
-  return {
-    raw,
-    latin,
-    normalized: normalizeLatin(latin),
-    phonetic: foldPhonetic(raw),
-    skeleton: foldSkeleton(raw),
-    isArabic,
-  }
 }
