@@ -68,6 +68,12 @@ const sections: { id?: string; title: string; content: React.ReactNode }[] = [
           informations ne servent qu’à des statistiques globales de fréquentation et ne sont ni vendues ni utilisées
           pour la publicité.
         </p>
+        <p>
+          Sur le site, les mots recherchés qui ne donnent pas de résultat, ou seulement un résultat approché, sont
+          comptés par jour pour améliorer la recherche, sans aucune information sur la personne qui les a saisis. Ils
+          sont effacés après 12 mois au plus, et après 30 jours s’ils n’ont été saisis qu’une seule fois. N’écrivez
+          aucune information personnelle dans la barre de recherche.
+        </p>
       </>
     ),
   },
@@ -284,7 +290,7 @@ export default function PrivacyPage() {
         <section className="mb-4">
           <span className="badge bg-primary-subtle text-primary-emphasis mb-3">Confidentialité</span>
           <h1 className="mb-3">Politique de confidentialité — DwaDZ</h1>
-          <p className="text-muted mb-2">Dernière mise à jour : 22 décembre 2026</p>
+          <p className="text-muted mb-2">Dernière mise à jour : 24 décembre 2026</p>
           <p className="lead text-muted">
             DwaDZ est une application de consultation d’informations pharmaceutiques en Algérie. Elle permet
             notamment de rechercher des médicaments, consulter des informations associées et, lorsque la

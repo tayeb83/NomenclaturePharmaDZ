@@ -214,6 +214,12 @@ function note(d: Doc<LigneIndex>, mot: string, estDci: boolean): number {
   return d.texte.includes(mot) ? 20 : 0
 }
 
+/** Lignes dont la marque ou la DCI contient chaque mot de `cible`, en entier : ce que vaut un synonyme vers cette cible. */
+export function lignesDeCible<T extends LigneIndex>(idx: IndexRecherche<T>, cible: string): T[] {
+  const mots = motsDe(cible)
+  return mots.length ? idx.docs.filter(d => mots.every(m => d.dci.includes(m) || d.marque.includes(m))).map(d => d.l) : []
+}
+
 export function rechercher<T extends LigneIndex>(idx: IndexRecherche<T>, requete: string, options: OptionsMoteur = {}): ReponseMoteur<T> {
   const compris: Compris = { mots: [], dosage: null, forme: null, sans: [], sansIgnore: [] }
   const corrections: Correction[] = []
