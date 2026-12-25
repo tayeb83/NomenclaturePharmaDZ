@@ -155,10 +155,24 @@ function ecart(a: string, b: string, max: number): number {
 
 const tolerance = (n: number) => (n >= 9 ? 2 : n >= 5 ? 1 : 0)
 
-/** Mots de la nomenclature à une faute près (deux pour un nom long). Tous les ex æquo : choisir serait deviner. */
+/** Clavier QWERTY pris pour un AZERTY, ou l'inverse : « simexqne » → « simexane ». */
+const CLAVIER: Record<string, string> = { a: 'q', q: 'a', z: 'w', w: 'z' }
+const autreClavier = (mot: string) => mot.replace(/[aqzw]/g, c => CLAVIER[c])
+
+/** Le nom que la saisie écrit autrement, du plus sûr au moins sûr. Tous les ex æquo : choisir serait deviner. */
 function corriger(idx: IndexRecherche, mot: string): string[] {
   const p = foldPhonetic(mot)
   if (mot.length >= 4 && idx.phon.has(p)) return idx.phon.get(p)!
+  const autre = autreClavier(mot)
+  if (mot.length >= 5 && autre !== mot) { const x = idx.phon.get(foldPhonetic(autre)); if (x) return x }
+  // début d'un nom écrit à l'oreille (« dexaametha ») : plus sûr qu'un autre nom à deux fautes près
+  if (p.length >= 6) { const debuts = idx.noms.filter(n => n.phon.startsWith(p)); if (debuts.length) return debuts.map(n => n.mot) }
+  const proches = aUneFautePres(idx, mot, p)
+  return proches.length || autre === mot ? proches : aUneFautePres(idx, autre, foldPhonetic(autre))
+}
+
+/** Mots de la nomenclature à une faute près (deux pour un nom long). */
+function aUneFautePres(idx: IndexRecherche, mot: string, p: string): string[] {
   const max = tolerance(mot.length)
   if (!max) return []
   let mieux = max + 1
@@ -274,6 +288,11 @@ export function rechercher<T extends LigneIndex>(idx: IndexRecherche<T>, requete
       }).join(' ')
     }
   }
+  // Même confusion de clavier : la touche M y donne une virgule (« sie,xqne »)
+  q = q.replace(/\p{L}+(?:,\p{L}+)+/gu, tout => {
+    const colle = compact(tout.replace(/,/g, 'm'))
+    return /[qw]/.test(colle) && motsDe(tout).some(m => !idx.vocab.has(m)) && corriger(idx, colle).length ? colle : tout
+  })
   const pliee = plier(q).replace(/\s+/g, ' ')
 
   // « paracetamol sans codeine » : exclusion, sauf si la nomenclature écrit elle-même « sans … »
@@ -398,6 +417,14 @@ export function rechercher<T extends LigneIndex>(idx: IndexRecherche<T>, requete
   if (tri.length) for (const n of idx.noms) {
     const s = Math.max(...tri.map(t => ressemblance(t, trigrammes(n.mot))))
     if (s >= 0.4) proches.set(n.mot.toUpperCase(), s)
+  }
+  // Des mots connus, jamais réunis (« glutamate de calcium ») : le nom entier le plus ressemblant
+  if (!introuvable.length && demandes.length > 1) {
+    const t = trigrammes(nomEntier)
+    for (const nom of idx.entiers) {
+      const s = Math.abs(nom.length - nomEntier.length) <= 8 ? ressemblance(t, trigrammes(nom)) : 0
+      if (s >= 0.5) proches.set(nom.toUpperCase(), s)
+    }
   }
   if (requis.length) for (const d of docs) {
     const n = Math.min(...requis.map(m => noter(d, m)))

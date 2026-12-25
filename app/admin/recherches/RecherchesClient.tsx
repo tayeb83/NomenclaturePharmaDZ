@@ -12,7 +12,7 @@ const MOTIFS: Record<Motif, { nom: string; ton: string; aide: string }> = {
   corrigee: { nom: 'Faute corrigée', ton: 'wa', aide: 'Résultats affichés après correction : vérifiez qu’elle est juste.' },
   presentation: { nom: 'Dosage ou forme absents', ton: 'in', aide: 'Le nom existe, pas la présentation demandée.' },
 }
-const VUES = [['a_traiter', 'À traiter'], ['regles', 'Réglés'], ['ignores', 'Ignorés']] as const
+const VUES = [['a_traiter', 'À traiter'], ['regles', 'Réglés'], ['ignores', 'Ignorés ou validés']] as const
 const nf = new Intl.NumberFormat('fr-FR')
 const pct = (n: number, t: number) => (t ? `${((100 * n) / t).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} % des recherches` : '')
 
@@ -59,11 +59,11 @@ function LigneTerme({ l, recharger }: { l: Ligne; recharger: () => void }) {
           <span className="adm-mu">Trouve maintenant {nf.format(l.trouve)} présentation{l.trouve > 1 ? 's' : ''} : {l.marques.join(', ')}</span>
         ) : (
           <>
-            {l.corrige.length > 0 && <div>Lu <b>{l.corrige.join(', ').toUpperCase()}</b> <span className="adm-mu">({nf.format(l.trouve)} présentations)</span></div>}
+            {l.corrige.length > 0 && <div>Lu <b>{l.corrige.join(', ').toUpperCase()}</b> <span className="adm-mu">({nf.format(l.trouve)} présentation{l.trouve > 1 ? 's' : ''})</span></div>}
             {!ouvert ? (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
                 {l.motif !== 'presentation' && !l.ignore && <button type="button" className="adm-btn p" onClick={() => setOuvert(true)}>Ajouter un synonyme</button>}
-                <button type="button" className="adm-btn" disabled={occupe} onClick={() => agir(async () => { await envoyer({ action: 'ignorer', terme: l.terme, ignorer: !l.ignore }); recharger() })}>{l.ignore ? 'Remettre dans la liste' : 'Ignorer'}</button>
+                <button type="button" className="adm-btn" disabled={occupe} onClick={() => agir(async () => { await envoyer({ action: 'ignorer', terme: l.terme, ignorer: !l.ignore }); recharger() })}>{l.ignore ? 'Remettre dans la liste' : l.motif === 'corrigee' ? 'Correction juste' : 'Ignorer'}</button>
               </div>
             ) : (
               <form onSubmit={e => { e.preventDefault(); agir(async () => { setEssai(await envoyer({ action: 'essai', cible })) }) }}>
