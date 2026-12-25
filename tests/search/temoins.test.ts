@@ -52,7 +52,7 @@ test('nom, dosage, forme', () => {
     ['tahor 80 mg', 'TAHOR 10MG', false], ['atorvastatine 20 mg', 'LIPONORM 20 MG', true],
   ])
   assert.deepEqual(noms('sirop'), ['DOLIPRANE 2,4%'])
-  assert.deepEqual(marques('collyre'), ['GANFORT', 'TOBREX'])
+  assert.deepEqual(marques('collyre'), ['DEXAMETYD', 'GANFORT', 'TOBREX'])
   assert.deepEqual(noms('gélule 500 mg'), ['CLAMOXYL 500MG', 'RHINOFEBRAL 500MG/30MG'])
   n += 3
 })
@@ -82,6 +82,23 @@ test('fautes de frappe : corrigées et présentées comme approchées', () => {
     ['levotirox', 'LEVOTHYROX', false], ['metformin', 'GLUCOPHAGE'], ['paracetamole', 'DOLIPRANE', false], ['parasetamol', 'DOLIPRANE', false], ['atorvastatin 20 mg', 'LIPONORM'],
     ['TAHORE 20 mg comprimé', 'TAHOR 20MG', false], ['omeprasole', 'MAXIPLAZ', false], ['glucofage', 'GLUCOPHAGE', false], ['azitromicine', 'ZITHROMAX', false], ['doli prane', 'DOLIPRANE'],
   ])
+})
+
+test('recherches réelles des visiteurs (décembre 2026) : clavier inversé, nom commencé', () => {
+  premier([
+    ['simexqne', 'SIMEXANE', false], ['simixqne', 'SIMEXANE', false], ['sie,xqne', 'SIMEXANE', false], ['pqrqcetqmol', 'DOLIPRANE', false], ['wyrtec', 'ZYRTEC', false],
+    ['dexaamethasone', 'DEXAMED', false], ['dexaametha', 'DEXAMED', false],
+  ])
+  assert.deepEqual(cherche('dexaametha').corrections[0].vers, ['dexamethasone'])
+  const r = cherche('glutamate de calcium')
+  assert.equal(r.lignes.length, 0, 'le glutamate n\'est pas le gluconate')
+  assert.equal(r.proches[0], 'GLUCONATE DE CALCIUM')
+  n += 1
+})
+
+test('virgule entre deux noms : pas une touche M', () => {
+  assert.deepEqual(marques('paracetamol,codeine'), ['CODOLIPRANE'])
+  n++
 })
 
 test('arabe : le dictionnaire passe avant la ressemblance', () => {
