@@ -175,8 +175,10 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
                       <div className="site-nav-group-title">{g.title}</div>
                       {g.links.map(l => {
                         const isActive = isActiveHref(pathname, l.href)
+                        // L'admin a son propre layout : rechargement complet (voir app/layout.tsx).
+                        const Lien = l.href === '/admin' ? 'a' : Link
                         return (
-                          <Link
+                          <Lien
                             key={l.href}
                             href={l.href}
                             className={`site-nav-dropdown-item${isActive ? ' active' : ''}`}
@@ -184,7 +186,7 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
                             aria-current={isActive ? 'page' : undefined}
                           >
                             {l.label}
-                          </Link>
+                          </Lien>
                         )
                       })}
                     </div>

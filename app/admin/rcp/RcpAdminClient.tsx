@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import type { AdminDocument, AdminFait, AdminReglages } from '@/lib/rcp-admin'
 import { FaitForm, ImportIa, LiensReferenceEditor, RattachementEditor, ReferenceForm, SOURCES, TraductionAr, estCopieHebergee } from './ReferenceForms'
 import { ApercuRcp } from './ApercuRcp'
@@ -119,11 +118,8 @@ export function RcpAdminClient() {
   )
 
   return (
-    <div style={{ maxWidth: 1180, margin: '0 auto', padding: 20, display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>📄 RCP : ANPP et références</h1>
-        <Link href="/admin" style={{ color: '#0284c7', fontSize: 13 }}>← Administration</Link>
-      </div>
+    <div className="adm-page">
+      <div className="adm-head"><h1>RCP : ANPP et références</h1></div>
 
       {tables && !tables.liens && (
         <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, fontSize: 13 }}>

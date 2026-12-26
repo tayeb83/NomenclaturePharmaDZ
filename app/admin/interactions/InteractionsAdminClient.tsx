@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { NIVEAUX, type Niveau } from '@/lib/interactions-core'
 import { NIVEAU_LABEL, SOURCE_LABEL, SOURCE_TYPES, type SourceType } from '@/lib/interactions-admin-core'
 
@@ -76,12 +77,13 @@ function SubstanceInput({ label, value, onChange, dir }: { label: string; value:
  * en créer, les corriger et les sourcer (RCP, article scientifique, étude, site…).
  */
 export function InteractionsAdminClient() {
+  const url = useSearchParams()
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [stats, setStats] = useState<Stats | null>(null)
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(url.get('q') ?? '')
   const [niveau, setNiveau] = useState('')
   const [origine, setOrigine] = useState('')
   const [form, setForm] = useState<Form | null>(null)

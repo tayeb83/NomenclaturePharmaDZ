@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 
@@ -49,12 +50,13 @@ function parseCoordsInput(text: string): [number, number] | null {
 }
 
 export function GardeGeocodeClient() {
+  const qUrl = useSearchParams().get('q') ?? ''
   const [wilayaFilter, setWilayaFilter] = useState('')
   // 'none' = reste à géocoder (le flux d'origine), 'all' = toutes les fiches,
   // nécessaire pour corriger l'adresse d'une pharmacie déjà pointée.
-  const [statusFilter, setStatusFilter] = useState<'none' | 'all'>('none')
-  const [searchInput, setSearchInput] = useState('')
-  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'none' | 'all'>(qUrl ? 'all' : 'none')
+  const [searchInput, setSearchInput] = useState(qUrl)
+  const [searchTerm, setSearchTerm] = useState(qUrl)
   const [rows, setRows] = useState<PharmacyRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

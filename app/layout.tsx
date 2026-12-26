@@ -73,6 +73,12 @@ export const viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const pathname = headers().get('x-pathname') || ''
+  // L'admin a son propre <html> (app/admin/layout.tsx) : ni menu ni pied de page publics,
+  // ni bannière d'installation, ni publicité. Les liens entre le site et l'admin sont donc
+  // des <a> (rechargement complet) : une navigation <Link> garderait le layout d'origine.
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return children
+
   // Récupère la version courante côté serveur pour l'afficher dans la Nav
   let currentVersion: string | null = null
   try {
@@ -90,8 +96,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Les routes /ar/* ont une URL dédiée et doivent rester en arabe pour les
   // robots quel que soit le cookie de langue du visiteur — sinon Google
   // verrait un <html lang> incohérent avec le contenu qu'il vient d'indexer.
-  const headerStore = await headers()
-  const pathname = headerStore.get('x-pathname') || ''
   const initialLang = langueDuChemin(pathname) ?? (isLang(cookieLang) ? cookieLang : 'fr')
 
   const jsonLd = {

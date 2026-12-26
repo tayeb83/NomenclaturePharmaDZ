@@ -32,7 +32,7 @@ function Approval() {
   return (
     <div className="adm-center">
       <div className="adm-card">
-        <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: 0 }}>Approuver un administrateur</h1>
+        <h1 style={{ fontSize: 22, margin: 0 }}>Approuver un administrateur</h1>
         {done ? <div className="adm-msg" role="status">{done}</div>
           : error ? <div className="adm-msg err" role="alert">{error}</div>
           : !info ? <p className="adm-mu">Chargement…</p>

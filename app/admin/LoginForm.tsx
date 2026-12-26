@@ -1,5 +1,6 @@
 'use client'
 
+import Logo from './Logo'
 import { useState } from 'react'
 
 export default function LoginForm() {
@@ -45,7 +46,7 @@ export default function LoginForm() {
   return (
     <div className="adm-login">
       <div className="art">
-        <div className="adm-brand"><div className="adm-logo">Dz</div><div><b>DwaDZ</b><small>ADMINISTRATION</small></div></div>
+        <div className="adm-brand"><Logo /><div><b>DwaDZ</b><small>Administration</small></div></div>
         <div>
           <h2>Nomenclature, gardes et formation, au même endroit.</h2>
           <p>Espace réservé aux administrateurs de DwaDZ.</p>

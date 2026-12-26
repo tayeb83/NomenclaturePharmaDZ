@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { Suspense } from 'react'
 import type { CSSProperties } from 'react'
 import { getCriticalWithMeds, getCriticalMapping } from '@/lib/queries'
@@ -48,9 +47,9 @@ async function FallbackContent({ q }: { q: string }) {
           Importez les données via <code>scripts/import_critical_mapping.py</code>{' '}
           ou <code>scripts/import_critical_medicaments.py</code>.
         </p>
-        <Link href="/admin" className="btn-primary" style={{ marginTop: 8, display: 'inline-flex' }}>
+        <a href="/admin" className="btn-primary" style={{ marginTop: 8, display: 'inline-flex' }}>
           Ouvrir l&apos;admin
-        </Link>
+        </a>
       </div>
     )
   }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { MONOGRAPHIE_SECTIONS, SECTION_LABELS, type MonographieListRow } from '@/lib/monographie-types'
 
 type Lang = 'fr' | 'ar'
@@ -18,11 +18,12 @@ const badge = (s: string | null) => (s === 'publie' ? '✅' : s === 'brouillon' 
  * relecteur (contrôlé aussi côté API).
  */
 export function MonographiesClient() {
+  const url = useSearchParams()
   const [rows, setRows] = useState<MonographieListRow[]>([])
   const [tableMissing, setTableMissing] = useState(false)
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(url.get('dci') ?? '')
   const [onlyEmpty, setOnlyEmpty] = useState(false)
-  const [dci, setDci] = useState('')
+  const [dci, setDci] = useState(url.get('dci') ?? '')
   const [lang, setLang] = useState<Lang>('fr')
   const [form, setForm] = useState<Form>(EMPTY)
   const [busy, setBusy] = useState(false)
@@ -83,11 +84,8 @@ export function MonographiesClient() {
   const canPublish = form.sources.trim() && form.reviewed_by.trim()
 
   return (
-    <div style={{ maxWidth: 1180, margin: '0 auto', padding: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>🧬 Monographies par DCI</h1>
-        <Link href="/admin" style={{ color: '#0284c7', fontSize: 13 }}>← Administration</Link>
-      </div>
+    <div className="adm-page">
+      <div className="adm-head"><h1>Monographies par DCI</h1></div>
 
       {tableMissing && (
         <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 13 }}>
