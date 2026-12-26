@@ -24,6 +24,7 @@
     "test:allergies": "node --test --test-concurrency=1 \"tests/allergies/*.test.ts\"",
     "test:seo": "node --test --test-concurrency=1 \"tests/seo/*.test.ts\"",
     "test:ads": "node --test --test-concurrency=1 \"tests/ads/*.test.ts\"",
+    "test:admin": "node --test --test-concurrency=1 \"tests/admin/*.test.ts\"",
     "test:analytics": "node --test --test-concurrency=1 \"tests/analytics/*.test.ts\"",
     "test:api-mobile": "node --test --test-concurrency=1 \"tests/api-mobile/*.test.ts\"",
     "test:sms": "node --test --test-concurrency=1 \"tests/sms/*.test.ts\" && python3 scripts/import_sms_substances.py --self-test",

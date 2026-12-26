@@ -81,7 +81,6 @@ export function TrainingAdminClient() {
       <div className="tr-admin-top">
         <div>
           <h1>Training — demandes d’accès</h1>
-          <Link href="/admin">← Administration</Link>
         </div>
         <div className="tr-acts">
           <Link className="tr-act" href="/admin/training/stats" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none', color: 'inherit' }}>Suivi d’usage</Link>

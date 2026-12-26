@@ -1,20 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import type { PpaAdminRow } from '@/lib/ppa'
-
-const input: React.CSSProperties = { border: '1px solid #cbd5e1', borderRadius: 6, padding: '6px 10px', fontSize: 13.5, fontFamily: 'inherit' }
 
 /**
  * Saisie du PPA (prix public algérien) par médicament. Un prix vide supprime
  * la valeur : la fiche publique affiche alors « Prix non disponible ».
  */
 export function PpaClient() {
+  const url = useSearchParams()
   const [rows, setRows] = useState<PpaAdminRow[]>([])
   const [tableMissing, setTableMissing] = useState(false)
-  const [q, setQ] = useState('')
-  const [missing, setMissing] = useState(false)
+  const [q, setQ] = useState(url.get('q') ?? '')
+  const [missing, setMissing] = useState(url.get('missing') === '1')
   const [edits, setEdits] = useState<Record<number, string>>({})
   const [msg, setMsg] = useState('')
 
@@ -44,73 +43,50 @@ export function PpaClient() {
   }
 
   return (
-    <div style={{ maxWidth: 1180, margin: '0 auto', padding: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>💰 PPA — Prix public algérien</h1>
-        <Link href="/admin" style={{ color: '#0284c7', fontSize: 13 }}>← Administration</Link>
-      </div>
-
-      {tableMissing && (
-        <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 13 }}>
-          Table absente : appliquez <code>sql/20_medicament_ppa.sql</code> sur la base avant de saisir.
+    <div className="adm-page">
+      <div className="adm-head">
+        <div>
+          <h1>PPA, prix public algérien</h1>
+          <p>Laissez le champ vide pour retirer un prix : la fiche affiche alors « Prix non disponible ».</p>
         </div>
-      )}
-
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-        <input style={{ ...input, minWidth: 280 }} placeholder="Nom, DCI, n° d'enregistrement, laboratoire…" value={q} onChange={e => setQ(e.target.value)} />
-        <label style={{ fontSize: 13 }}>
-          <input type="checkbox" checked={missing} onChange={e => setMissing(e.target.checked)} /> Sans PPA uniquement
-        </label>
-        {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
       </div>
 
-      <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 10, overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-          <thead>
-            <tr style={{ textAlign: 'left', background: '#f8fafc' }}>
-              <th style={{ padding: 8 }}>Médicament</th>
-              <th style={{ padding: 8 }}>Forme / dosage</th>
-              <th style={{ padding: 8 }}>Conditionnement</th>
-              <th style={{ padding: 8 }}>Labo</th>
-              <th style={{ padding: 8 }}>PPA (DA)</th>
-              <th style={{ padding: 8 }}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(r => {
-              const val = edits[r.id] ?? (r.ppa_dzd ?? '')
-              const dirty = r.id in edits
-              return (
-                <tr key={r.id} style={{ borderTop: '1px solid #e2e8f0' }}>
-                  <td style={{ padding: 8 }}><strong>{r.nom_marque}</strong><br /><span style={{ color: '#64748b' }}>{r.dci} · n° {r.n_enreg}</span></td>
-                  <td style={{ padding: 8 }}>{[r.forme, r.dosage].filter(Boolean).join(' — ')}</td>
-                  <td style={{ padding: 8, maxWidth: 220 }}>{r.conditionnement}</td>
-                  <td style={{ padding: 8 }}>{r.labo}</td>
-                  <td style={{ padding: 8 }}>
-                    <input
-                      style={{ ...input, width: 110 }}
-                      inputMode="decimal"
-                      placeholder="non dispo"
-                      value={val}
-                      onChange={e => setEdits(s => ({ ...s, [r.id]: e.target.value }))}
-                      onKeyDown={e => { if (e.key === 'Enter' && dirty) save(r) }}
-                    />
-                  </td>
-                  <td style={{ padding: 8 }}>
-                    <button disabled={!dirty} onClick={() => save(r)} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: dirty ? '#059669' : '#cbd5e1', color: 'white', cursor: dirty ? 'pointer' : 'default' }}>
-                      Enregistrer
-                    </button>
-                  </td>
-                </tr>
-              )
-            })}
-            {rows.length === 0 && (
-              <tr><td colSpan={6} style={{ padding: 16, color: '#64748b' }}>Aucun médicament.</td></tr>
-            )}
-          </tbody>
-        </table>
+      {tableMissing && <div className="adm-msg err">Table absente : appliquez <code>sql/20_medicament_ppa.sql</code> sur la base avant de saisir.</div>}
+
+      <div className="adm-card">
+        <div className="adm-filtres">
+          <input className="adm-input" placeholder="Nom, DCI, n° d'enregistrement, laboratoire…" aria-label="Rechercher un médicament" value={q} onChange={e => setQ(e.target.value)} />
+          <label><input type="checkbox" checked={missing} onChange={e => setMissing(e.target.checked)} /> Sans PPA uniquement</label>
+          <span role="status">{msg}</span>
+        </div>
+        <div className="adm-tw">
+          <table className="adm-table">
+            <thead><tr><th>Médicament</th><th>Forme et dosage</th><th>Conditionnement</th><th>Laboratoire</th><th>PPA (DA)</th><th><span className="adm-cache">Action</span></th></tr></thead>
+            <tbody>
+              {rows.map(r => {
+                const dirty = r.id in edits
+                return (
+                  <tr key={r.id}>
+                    <td><strong>{r.nom_marque}</strong><div className="adm-mu">{r.dci} · n° {r.n_enreg}</div></td>
+                    <td>{[r.forme, r.dosage].filter(Boolean).join(', ')}</td>
+                    <td style={{ maxWidth: 220 }}>{r.conditionnement}</td>
+                    <td>{r.labo}</td>
+                    <td>
+                      <input className="adm-input" style={{ width: 110 }} inputMode="decimal" placeholder="Non dispo." aria-label={`PPA de ${r.nom_marque} ${r.dosage ?? ''}`}
+                        value={edits[r.id] ?? (r.ppa_dzd ?? '')}
+                        onChange={e => setEdits(s => ({ ...s, [r.id]: e.target.value }))}
+                        onKeyDown={e => { if (e.key === 'Enter' && dirty) save(r) }} />
+                    </td>
+                    <td><button type="button" className={`adm-btn${dirty ? ' p' : ''}`} disabled={!dirty} onClick={() => save(r)}>Enregistrer</button></td>
+                  </tr>
+                )
+              })}
+              {rows.length === 0 && <tr><td colSpan={6} className="adm-mu">Aucun médicament.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="an-note">100 résultats au maximum : affinez la recherche.</p>
       </div>
-      <p style={{ fontSize: 12, color: '#64748b' }}>100 résultats maximum : affinez la recherche. Laissez le champ vide pour retirer un prix.</p>
     </div>
   )
 }

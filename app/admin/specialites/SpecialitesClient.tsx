@@ -122,11 +122,8 @@ export function SpecialitesClient() {
   }
 
   return (
-    <div style={{ maxWidth: 1000, margin: '0 auto', padding: 20 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1 style={{ fontSize: 22, margin: 0 }}>🗂️ Spécialités</h1>
-        <Link href="/admin" style={{ color: '#0284c7', fontSize: 13 }}>← Administration</Link>
-      </div>
+    <div className="adm-page">
+      <div className="adm-head"><h1>Spécialités</h1></div>
 
       {tableMissing && (
         <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 13 }}>

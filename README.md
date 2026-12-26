@@ -32,6 +32,12 @@ par wilaya et commune. Interface bilingue **français / arabe** (RTL).
 - **Alertes & retraits** (`/alertes`, `/retraits`), **veille réglementaire**
   (`/veille`), **médicaments critiques** (`/medicaments-critiques`).
 
+### 🧭 Administration (`/admin`)
+- **Tableau de bord** : audience sur 30 jours comparée aux 30 précédents, file « À traiter » avec ancienneté, plannings de garde des
+  58 wilayas, complétude des données. Données : `lib/admin-dashboard.ts` ; règles de calcul : `lib/admin-dashboard-core.ts` (`npm run test:admin`).
+- **Menu et recherche rapide** (Ctrl K) : une page s'ajoute dans `app/admin/nav.ts`, elle apparaît aux deux endroits.
+- L'admin a son propre layout, sans menu public, Bootstrap ni publicité : entre le site et l'admin, utiliser `<a>` et non `<Link>`.
+
 ### ⚠️ Interactions médicamenteuses (Thesaurus ANSM)
 - Onglet **Interactions** sur chaque fiche, FR et AR : par gravité (contre-indication,
   association déconseillée, précaution d'emploi, « à prendre en compte » replié),

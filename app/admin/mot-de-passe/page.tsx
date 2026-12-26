@@ -35,7 +35,7 @@ function SetPassword() {
   return (
     <div className="adm-center">
       <div className="adm-card">
-        <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: 0 }}>{isReset ? 'Nouveau mot de passe' : 'Activer votre compte'}</h1>
+        <h1 style={{ fontSize: 22, margin: 0 }}>{isReset ? 'Nouveau mot de passe' : 'Activer votre compte'}</h1>
         {done ? <>
           <div className="adm-msg" role="status">Mot de passe enregistré. Vous pouvez vous connecter.</div>
           <Link href="/admin" className="adm-btn p" style={{ textAlign: 'center' }}>Aller à la connexion</Link>
