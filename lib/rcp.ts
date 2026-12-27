@@ -6,7 +6,7 @@
 
 import { unstable_cache } from 'next/cache'
 import { query, queryOne } from './db'
-import { cleDci, fetchInteractionsVers, fetchRcpBadges, fetchRcpForFiche, loadMatchIndex, resolveDciLiens, type InteractionEntrante, type MatchIndex, type RcpBadge, type RcpLink } from './rcp-core'
+import { cleDci, fetchInteractionsVers, fetchRcpBadges, fetchRcpForDci, fetchRcpForFiche, loadMatchIndex, resolveDciLiens, type InteractionEntrante, type MatchIndex, type RcpBadge, type RcpDci, type RcpLink } from './rcp-core'
 
 export * from './rcp-core'
 
@@ -50,6 +50,21 @@ export function getRcpForFiche(nEnreg: string | null, code: string | null, dci?:
   )()
     // rapprochement en échec : le RCP s'affiche quand même, sans les liens vers les DCI, et hors cache
     .catch(lire)
+}
+
+/** RCP de la page d'une substance : cartes des RCP de référence, liens vers ceux de l'ANPP. */
+export function getRcpForDci(dci: string): Promise<RcpDci> {
+  const key = cleDci(dci)
+  if (!key) return Promise.resolve({ reference: [], anpp: [] })
+  return unstable_cache(
+    async () => {
+      if (!(await hasRcpTables())) return { reference: [], anpp: [] }
+      const r = await fetchRcpForDci(query, key)
+      return r.reference.length ? { ...r, reference: resolveDciLiens(r.reference, await getMatchIndex()) } : r
+    },
+    ['rcp-dci', 'v1', key],
+    { revalidate: 86_400, tags: [RCP_TAG, 'nomenclature'] }
+  )()
 }
 
 /** Pastilles RCP des résultats de recherche (ids de la table enregistrements). Jamais bloquant. */

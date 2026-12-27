@@ -309,6 +309,39 @@ export async function fetchRcpForFiche(
   return avecFaits(run, docs, reglages)
 }
 
+/** RCP de l'ANPP rattachés à au moins un médicament de la substance (clé cleDci). */
+export const RCP_ANPP_DCI_SQL = `
+  SELECT DISTINCT d.rcp_id, d.nom_commercial, d.pdf_url, d.laboratoire_anpp, d.version_texte
+  FROM rcp_documents d
+  JOIN rcp_fiches f USING (rcp_id)
+  JOIN enregistrements e ON e.n_enreg = f.n_enreg AND COALESCE(TRIM(e.code), '') = f.code
+  WHERE UPPER(TRIM(e.dci)) = $1 AND f.statut IN ('auto', 'confirme') AND NOT d.retire
+  ORDER BY d.nom_commercial, d.pdf_url
+`
+
+export type RcpLien = Pick<RcpLink, 'rcp_id' | 'nom_commercial' | 'pdf_url' | 'laboratoire_anpp' | 'version_texte'>
+export type RcpDci = { reference: RcpLink[]; anpp: RcpLien[] }
+
+/**
+ * RCP d'une substance, pour sa page. Les faits ne viennent que des RCP de référence, déposés pour toute la
+ * substance et relus comme tels. Un RCP de l'ANPP décrit un produit, et la colonne `portee` y vaut « substance »
+ * par défaut sans que personne l'ait décidé : on ne donne donc que son lien, jamais ses faits.
+ */
+export async function fetchRcpForDci(run: QueryFn, dci: string | null | undefined): Promise<RcpDci> {
+  const key = cleDci(dci)
+  const reglages = await fetchReglages(run)
+  if (!key || !reglages.liens) return { reference: [], anpp: [] }
+  const anppSql = reglages.reference ? RCP_ANPP_DCI_SQL.replace('NOT d.retire', `NOT d.retire AND d.origine = 'anpp'`) : RCP_ANPP_DCI_SQL
+  const [docs, liens] = await Promise.all([
+    reglages.reference ? run<DocRow>(RCP_REFERENCE_DCI_SQL, [key]) : Promise.resolve([]),
+    run<RcpLien>(anppSql, [key]),
+  ])
+  return {
+    reference: await avecFaits(run, docs.map(d => ({ ...d, rattachement: 'dci' as const })).filter(isDisplayableRcp), reglages),
+    anpp: liens.filter(l => isDisplayableRcp({ ...l, origine: 'anpp' })),
+  }
+}
+
 // ─── Feux : grossesse, allaitement, conduite, rein ──────────────────────────
 
 export type FeuCle = 'grossesse' | 'allaitement' | 'conduite' | 'rein'

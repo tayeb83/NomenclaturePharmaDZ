@@ -6,6 +6,7 @@
 
 import { unstable_cache } from 'next/cache'
 import { query, queryOne } from './db'
+import { clePpa, normDci, type PpaParFiche } from './dci-core'
 
 export const PPA_TAG = 'ppa'
 
@@ -49,6 +50,27 @@ export function getPpa(nEnreg: string | null, code: string | null): Promise<numb
     },
     ['ppa', nEnreg, key],
     { revalidate: 86_400, tags: [PPA_TAG] }
+  )()
+}
+
+/** PPA saisis pour les présentations d'une DCI, par clé clePpa(n_enreg, code). Vide si la table manque. */
+export function getPpaParDci(dci: string): Promise<PpaParFiche> {
+  const key = normDci(dci)
+  if (!key) return Promise.resolve({})
+  return unstable_cache(
+    async () => {
+      if (!(await hasPpaTable())) return {}
+      const rows = await query<{ n_enreg: string; code: string; ppa_dzd: string }>(
+        `SELECT p.n_enreg, p.code, p.ppa_dzd
+           FROM medicament_ppa p
+          WHERE EXISTS (SELECT 1 FROM enregistrements e
+                         WHERE e.n_enreg = p.n_enreg AND COALESCE(TRIM(e.code), '') = p.code AND UPPER(TRIM(e.dci)) = $1)`,
+        [key]
+      )
+      return Object.fromEntries(rows.map(r => [clePpa(r.n_enreg, r.code), Number(r.ppa_dzd)]))
+    },
+    ['ppa-dci', key],
+    { revalidate: 86_400, tags: [PPA_TAG, 'nomenclature'] }
   )()
 }
 

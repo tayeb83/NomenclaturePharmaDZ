@@ -16,9 +16,10 @@
  */
 
 import { unstable_cache } from 'next/cache'
-import { getMedicamentById, getAlternatifsDCI, getGeneriques, getAllMedicamentIds, getMedicamentsDciSubstitution, getDciCandidatsSubstitution, getAtcHierarchyByDci, getMedicamentsByDci, getMedicamentsByMarque, getStats, getMedicamentInsightsData, type MedicamentInsightsData } from './queries'
+import { getMedicamentById, getAlternatifsDCI, getGeneriques, getAllMedicamentIds, getMedicamentsDciSubstitution, getDciCandidatsSubstitution, getAtcHierarchyByDci, getMedicamentsByDci, getMedicamentsByMarque, getStats, getMedicamentInsightsData, getDcisByAtcPrefix, type AtcDciEntry, type MedicamentInsightsData } from './queries'
 import type { MedicamentDetail, AtcCode, Enregistrement, Stats } from './db-types'
 import { query } from './db'
+import { composantsDci, dciLiees, normDci, type DciLiees, type DciListe } from './dci-core'
 import { medicamentSlug, type SlugIndexEntry } from './medicament-url'
 
 /** Tag d'invalidation : `revalidateTag(NOMENCLATURE_TAG)` après un import. */
@@ -54,11 +55,35 @@ export function getCachedAtcHierarchyByDci(dci: string): Promise<AtcCode[]> {
   )()
 }
 
+/** Page /dci : substances enregistrées sous un code ATC (les voisines de classe). */
+export function getCachedDcisByAtc(code: string): Promise<AtcDciEntry[]> {
+  return unstable_cache(
+    async () => (await getDcisByAtcPrefix(code)).filter(d => d.nb_produits > 0),
+    ['dcis-atc', code],
+    { revalidate: REVALIDATE_SECONDS, tags: [NOMENCLATURE_TAG] }
+  )()
+}
+
 /** Pages /dci/[slug] : parmi les plus visitées depuis Google. */
 export function getCachedMedicamentsByDci(dci: string, limit: number): Promise<Enregistrement[]> {
   return unstable_cache(
     () => getMedicamentsByDci(dci, limit),
     ['medicaments-by-dci', dci.toLowerCase(), String(limit)],
+    { revalidate: REVALIDATE_SECONDS, tags: [NOMENCLATURE_TAG] }
+  )()
+}
+
+/** Page /dci : substances d'une association, ou associations qui contiennent la substance. */
+export function getCachedDciLiees(dci: string): Promise<DciLiees> {
+  const cle = normDci(dci)
+  return unstable_cache(
+    async () => dciLiees(cle, await query<DciListe>(
+      `SELECT MIN(dci) AS dci, COUNT(*)::INT AS n FROM enregistrements
+        WHERE UPPER(TRIM(dci)) = ANY($1::text[]) OR STRPOS(UPPER(dci), $2) > 0
+        GROUP BY UPPER(TRIM(dci))`,
+      [composantsDci(cle), cle]
+    )),
+    ['dci-liees', cle],
     { revalidate: REVALIDATE_SECONDS, tags: [NOMENCLATURE_TAG] }
   )()
 }

@@ -1376,6 +1376,30 @@ a.home-mode-aide:hover { text-decoration: underline; }
   .fs-onglets, .fs-barre, .fs-plus, .fs-apercu { display: none !important; }
 }
 
+/* ── Page d'une substance (/dci) ── */
+.dci-corps { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+.dci-main { display: grid; gap: 28px; min-width: 0; }
+.dci-main > section { margin-top: 0 !important; }
+.dci-cote { display: grid; gap: 16px; }
+.dci-carte { background: #fff; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; }
+.dci-carte h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: #12233f; }
+.dci-carte ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14.5px; line-height: 1.45; }
+.dci-carte a, .dci-lien { color: #1d4e9e; font-weight: 600; }
+.dci-carte small { color: #5b6577; font-size: 13px; }
+.dci-atc li + li { border-top: 1px solid #eef2f6; padding-top: 8px; }
+.dci-atc li { display: flex; gap: 8px; align-items: baseline; }
+.dci-atc code { flex: none; font-family: var(--font-mono); font-size: 12.5px; color: #475569; }
+.dci-section { background: #fff; border: 1.5px solid #e2e8f0; border-radius: 10px; }
+.dci-section > summary { cursor: pointer; padding: 13px 16px; }
+.dci-section > summary h3 { display: inline; margin: 0; font-size: 15px; font-weight: 700; color: #0f172a; }
+.dci-section > p { padding: 0 16px 14px; }
+.dci-vide { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 16px 18px; font-size: 15px; line-height: 1.6; color: #334155; }
+.dci-vide p { margin: 0; }
+.dci-vide p + p { margin-top: 8px; }
+.dci-tout { display: inline-block; margin-top: 14px; padding: 10px 18px; background: #1d4e9e; color: #fff; border-radius: 8px; font-weight: 700; font-size: 14.5px; text-decoration: none; }
+.dci-tout:hover { background: #12233f; color: #fff; }
+@media (max-width: 960px) { .dci-corps { grid-template-columns: minmax(0, 1fr); } }
+
 /* dwadz-icons.css : mise en page de l'icône composée (forme + pastilles de voie + modificateurs).
    Variables personnalisables : --dz-size, --dz-ink, --dz-accent, --dz-mod-bg, --dz-mod-ring, --dz-mod-ink */
 .dz-ico {

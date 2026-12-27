@@ -1,19 +1,38 @@
+import { cache } from 'react'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { getAllDciList } from '@/lib/queries'
-import { getCachedMedicamentsByDci } from '@/lib/medicament-cache'
+import { getCachedAtcHierarchyByDci, getCachedDciLiees, getCachedDcisByAtc, getCachedMedicamentsByDci } from '@/lib/medicament-cache'
 import { isLang, pickLang, type Lang } from '@/lib/i18n'
+import { atcLabel } from '@/lib/atc-label'
+import { displayName } from '@/lib/arabize'
+import { displayField } from '@/lib/translate-fields'
 import { medicamentPath } from '@/lib/medicament-url'
-import { medicalPageJsonLd } from '@/lib/schema'
+import { breadcrumbJsonLd, medicalPageJsonLd } from '@/lib/schema'
 import { groupByMarque } from '@/lib/dci-groups'
+import { buildDciDescription, buildDciTitle, chainesAtc, distincts, fourchettePpa, introDci, normDci, type DciListe } from '@/lib/dci-core'
+import { formatPpa, getPpaParDci } from '@/lib/ppa'
+import { getPublishedMonographie, hasContent } from '@/lib/monographies'
+import { getInteractionsAnsm } from '@/lib/interactions'
+import { allergiesDeDci } from '@/lib/allergies-core'
+import { getInteractionsVers, getRcpForDci, RCP_PORTAL_URL } from '@/lib/rcp'
 import { MarqueBlocks } from '@/components/MarqueBlocks'
 import { AdInContent } from '@/components/ads/AdBanner'
-import { InteractionsEntrantes } from '@/components/drug/RcpSection'
-import { getInteractionsVers } from '@/lib/rcp'
+import { FicheSecurite, type SecuriteAllergies, type SecuriteInteractions } from '@/components/drug/FicheSecurite'
+import { InteractionsAnsmSection } from '@/components/drug/InteractionsAnsmSection'
+import { AllergiesSection, libelleBandeau, nombreAllergies } from '@/components/drug/AllergiesSection'
+import { MonographieSection } from '@/components/drug/MonographieSection'
+import { InteractionsEntrantes, RcpSection } from '@/components/drug/RcpSection'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
+
+/** Noms commerciaux montrés dans « L'essentiel » ; tous sont dans l'onglet « Médicaments ». */
+const APERCU_MARQUES = 6
+const VOISINES = 8
+
+const dciHref = (dci: string) => `/dci/${encodeURIComponent(dci.toLowerCase())}`
 
 // Génère les paths statiques pour les 500 DCI les plus fréquentes
 export async function generateStaticParams() {
@@ -25,69 +44,122 @@ export async function generateStaticParams() {
   }
 }
 
+/** Tout ce que la page affiche. `cache` : métadonnées et page partagent le même chargement ; un bloc en échec est simplement absent. */
+const chargerDci = cache(async (dci: string, lang: Lang) => {
+  const meds = await getCachedMedicamentsByDci(dci, 300)
+  if (!meds.length) return null
+  const [atc, monographie, rcp, interactions, entrantes, ppa, liees] = await Promise.all([
+    getCachedAtcHierarchyByDci(dci).catch(() => []),
+    getPublishedMonographie(dci, lang).catch(() => null),
+    getRcpForDci(dci).catch(() => ({ reference: [], anpp: [] })),
+    getInteractionsAnsm(dci, lang).catch(() => null),
+    getInteractionsVers(dci).catch(() => []),
+    getPpaParDci(dci).catch(() => ({})),
+    getCachedDciLiees(dci).catch(() => ({ composants: [], associations: [] })),
+  ])
+  const chaines = chainesAtc(atc)
+  const classe = chaines[0]?.find(n => n.niveau === 4) ?? null
+  const voisines = classe ? await getCachedDcisByAtc(classe.code).catch(() => []) : []
+  return {
+    meds, chaines, classe, rcp, interactions, entrantes, ppa, liees,
+    monographie: hasContent(monographie) ? monographie : null,
+    voisines: voisines.filter(v => normDci(v.dci) !== normDci(dci)),
+  }
+})
+
+const estGenerique = (m: { type_prod: string | null }) => ['GE', 'Gé'].includes(m.type_prod ?? '')
+
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const dci = decodeURIComponent(params.slug)
-  // Même appel (et même entrée de cache) que la page : le compte affiché
-  // dans le snippet Google est exact, et non plafonné à « 5+ ».
-  const meds = await getCachedMedicamentsByDci(dci, 300)
-  if (!meds.length) return { title: 'DCI introuvable' }
+  // Le snippet reste en français : une seule URL par substance, quelle que soit la langue d'affichage.
+  const d = await chargerDci(dci, 'fr')
+  if (!d) return { title: 'DCI introuvable' }
 
-  const canonical = `${APP_URL}/dci/${params.slug}`
-  const dciUpper = dci.toUpperCase()
-  const nbGeneriques = meds.filter(m => ['GE', 'Gé'].includes(m.type_prod ?? '')).length
-  // Les noms commerciaux sont ce que l'internaute reconnaît dans le snippet.
-  const marques = groupByMarque(meds).map(g => g.nom).slice(0, 4)
-  const title = `${dciUpper} en Algérie — prix, génériques et disponibilité`
-  const description = `${dciUpper} en Algérie : ${meds.length} médicament${meds.length > 1 ? 's' : ''} enregistré${meds.length > 1 ? 's' : ''}${nbGeneriques ? `, dont ${nbGeneriques} générique${nbGeneriques > 1 ? 's' : ''}` : ''}${marques.length ? ` (${marques.join(', ')}…)` : ''}. Noms commerciaux, laboratoires, formes et dosages — nomenclature officielle MIPH.`
+  const canonical = `${APP_URL}${dciHref(dci)}`
+  const aPrix = Object.keys(d.ppa).length > 0
+  const seo = {
+    dci: dci.toUpperCase(),
+    nbMeds: d.meds.length,
+    nbGeneriques: d.meds.filter(estGenerique).length,
+    marques: groupByMarque(d.meds).map(g => g.nom),
+    aPrix,
+    aIndications: !!d.monographie?.indications?.trim() || d.rcp.reference.some(r => r.faits.some(f => f.type === 'indication')),
+    nbInteractions: d.interactions?.items.length ?? 0,
+  }
+  const title = buildDciTitle(seo)
+  const description = buildDciDescription(seo)
 
   return {
     title,
     description,
     keywords: [
-      `${dci} algérie`, `${dci} prix algérie`, `${dci} disponible algérie`,
-      `${dci} générique algérie`, `médicament ${dci} algérie`, `${dci} dz`,
-      `${dci} nomenclature algérie`, `${dci} MIPH`,
+      `${dci} algérie`, `${dci} générique algérie`, `médicament ${dci} algérie`, `${dci} nomenclature algérie`,
+      ...(aPrix ? [`${dci} prix algérie`] : []),
     ],
     alternates: { canonical },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      siteName: 'DwaDZ',
-      locale: 'fr_DZ',
-      url: canonical,
-    },
+    openGraph: { title, description, type: 'website', siteName: 'DwaDZ', locale: 'fr_DZ', url: canonical },
   }
 }
 
 export const revalidate = 86400 // 24h
 
+function ListeDci({ items, lang }: { items: DciListe[]; lang: Lang }) {
+  return (
+    <ul>
+      {items.map(d => (
+        <li key={d.dci}>
+          <Link href={dciHref(d.dci)}>{displayName(d.dci.trim(), lang)}</Link>{' '}
+          <small>({d.n})</small>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default async function DciPage({ params }: { params: { slug: string } }) {
   const dci = decodeURIComponent(params.slug)
   const langCookie = cookies().get('lang')?.value
   const lang: Lang = isLang(langCookie) ? langCookie : 'fr'
+  const t = (fr: string, ar: string) => pickLang(lang, { fr, ar })
 
-  const meds = await getCachedMedicamentsByDci(dci, 300)
-  if (!meds.length) notFound()
+  const d = await chargerDci(dci, lang)
+  if (!d) notFound()
+  const { meds, chaines, classe, voisines, rcp, monographie, interactions, ppa, liees } = d
 
-  const interactionsVers = await getInteractionsVers(dci).catch(() => [])
-
-  const locaux = meds.filter(m => m.statut === 'F')
-  const importes = meds.filter(m => m.statut !== 'F')
-  const generiques = meds.filter(m => ['GE', 'Gé'].includes(m.type_prod ?? ''))
   const marques = groupByMarque(meds)
-
+  const generiques = meds.filter(estGenerique).length
   const dciUpper = dci.toUpperCase()
-  const dciUrl = `${APP_URL}/dci/${params.slug}`
+  const dciUrl = `${APP_URL}${dciHref(dci)}`
+  const aPrix = Object.keys(ppa).length > 0
+
+  // Allergies HDO : calcul local, jamais bloquant
+  const codeAtc = chaines.flat().find(n => n.niveau === 5)?.code ?? null
+  const allergies = (() => { try { return allergiesDeDci(dci, codeAtc) } catch { return null } })()
+  const nbAllergies = nombreAllergies(allergies)
+  const securiteInteractions: SecuriteInteractions | null = interactions
+    ? { total: interactions.items.length, items: interactions.items.map(i => ({ niveau: i.niveau, nom: i.partenaire, classe: i.partenaire_est_classe })) }
+    : null
+  const securiteAllergies: SecuriteAllergies | null = allergies && nbAllergies > 0
+    ? {
+        total: nbAllergies,
+        items: [...allergies.substance, ...allergies.classes].map(m => {
+          const { label, fr } = libelleBandeau(m.allergie, lang)
+          return {
+            code: m.allergie.code, relation: m.relation, label, fr,
+            detail: m.niveau === 'classe' ? `ATC ${m.via}` : (m.allergie.agents[0]?.id ?? ''),
+          }
+        }),
+      }
+    : null
+
+  const entrantes = <InteractionsEntrantes items={d.entrantes} dci={dci} lang={lang} />
+  const aDuTexte = !!monographie || rcp.reference.length > 0
+
   const jsonLd = medicalPageJsonLd({
     name: `${dciUpper} — médicaments enregistrés en Algérie`,
-    description: `${dciUpper} — ${meds.length} médicaments enregistrés en Algérie dans la nomenclature officielle MIPH. Génériques, formes et dosages disponibles.`,
+    description: introDci({ nbMeds: meds.length, nbGeneriques: generiques, nbLocaux: meds.filter(m => m.statut === 'F').length, nbMarques: marques.length }, 'fr'),
     url: dciUrl,
-    about: {
-      name: dciUpper,
-      activeIngredient: dciUpper,
-      url: dciUrl,
-    },
+    about: { name: dciUpper, activeIngredient: dciUpper, url: dciUrl },
     mentions: [{ '@type': 'Country', name: 'Algeria', identifier: 'DZ' }],
     // Les spécialités disponibles sous cette DCI : un ItemList reste hors de
     // la hiérarchie Product, contrairement au `brand` d'un nœud Drug.
@@ -105,107 +177,190 @@ export default async function DciPage({ params }: { params: { slug: string } }) 
       },
     },
   })
+  const filAriane = breadcrumbJsonLd([
+    { name: 'Accueil', url: APP_URL },
+    ...(classe ? [{ name: atcLabel(classe, 'fr') || classe.code, url: `${APP_URL}/classes-therapeutiques/${classe.code}` }] : [{ name: 'Médicaments', url: `${APP_URL}/medicaments` }]),
+    { name: dciUpper, url: dciUrl },
+  ])
+
+  const essentiel = (
+    <div className="dci-corps">
+      <div className="dci-main">
+        <RcpSection rcps={rcp.reference} lang={lang} partage={{ titre: dciUpper, url: dciUrl }} quatreFeux />
+        {/* L'onglet Interactions (ANSM) remplace le paragraphe « Interactions » de la monographie. */}
+        {monographie && <MonographieSection m={monographie} dci={dciUpper} lang={lang} repliable sansInteractions={!!interactions} />}
+        {!aDuTexte && (
+          <div className="dci-vide">
+            <p>{t('Pas encore de texte relu pour cette substance (indications, contre-indications, effets indésirables).', 'لا يوجد بعد نص مُراجَع لهذه المادة (دواعي الاستعمال، موانع الاستعمال، الآثار الجانبية).')}</p>
+            <p>
+              {t('Le RCP de chaque médicament est publié par l\'ANPP : ', 'ينشر موقع الوكالة الوطنية للمنتجات الصيدلانية RCP كل دواء: ')}
+              <a href={RCP_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="dci-lien">rcp.anpp.dz ↗</a>
+            </p>
+          </div>
+        )}
+        {!interactions && (
+          <div className="dci-vide">
+            <p>{t('Aucune interaction du Thesaurus de l\'ANSM n\'est rattachée à cette substance sur DwaDZ. Cela ne veut pas dire qu\'il n\'en existe pas : demandez à votre médecin ou à votre pharmacien.', 'لا توجد في DwaDZ تداخلات من دليل ANSM مرتبطة بهذه المادة. هذا لا يعني عدم وجودها: اسأل طبيبك أو الصيدلي.')}</p>
+          </div>
+        )}
+        {!interactions && entrantes}
+
+        <AdInContent placement="top" style={{ margin: 0 }} />
+
+        <section>
+          <h2 className="section-title">{t(`Médicaments à base de ${dciUpper}`, `أدوية تحتوي على ${dciUpper}`)}</h2>
+          <div style={{ marginTop: 12, overflowX: 'auto' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t('Nom commercial', 'الاسم التجاري')}</th>
+                  <th>{t('Forme', 'الشكل')}</th>
+                  <th>{t('Dosages', 'الجرعات')}</th>
+                  {aPrix && <th>{t('Prix (PPA)', 'السعر (PPA)')}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {[...marques].sort((a, b) => b.presentations.length - a.presentations.length).slice(0, APERCU_MARQUES).map(g => {
+                  const prix = fourchettePpa(g.presentations, ppa)
+                  return (
+                    <tr key={g.anchor}>
+                      <td>
+                        {g.presentations.length === 1
+                          ? <Link href={medicamentPath('enregistrement', g.presentations[0].id, g.presentations[0], lang)} className="dci-lien">{displayName(g.nom, lang)}</Link>
+                          : <a href={`#${g.anchor}`} className="dci-lien">{displayName(g.nom, lang)}</a>}
+                      </td>
+                      <td>{distincts(g.presentations.map(m => displayField('forme', m.forme, lang))).join(', ') || '—'}</td>
+                      <td>{distincts(g.presentations.map(m => displayField('dosage', m.dosage, lang))).join(', ') || '—'}</td>
+                      {aPrix && (
+                        <td>
+                          {!prix ? '—' : prix.min === prix.max ? formatPpa(prix.min, lang)
+                            : t(`de ${formatPpa(prix.min, lang)} à ${formatPpa(prix.max, lang)}`, `من ${formatPpa(prix.min, lang)} إلى ${formatPpa(prix.max, lang)}`)}
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <a href="#medicaments" className="dci-tout">
+            {meds.length > 1 ? t(`Voir les ${meds.length} présentations`, `عرض كل التقديمات (${meds.length})`) : t('Voir la présentation', 'عرض التقديم')}
+          </a>
+        </section>
+      </div>
+
+      <aside className="dci-cote">
+        {chaines.length > 0 && (
+          <section className="dci-carte">
+            <h2>{t('Classe thérapeutique (ATC)', 'الصنف العلاجي (ATC)')}</h2>
+            {chaines.map((chaine, i) => (
+              <ul key={chaine[chaine.length - 1].code} className="dci-atc" style={i ? { marginTop: 14, paddingTop: 14, borderTop: '2px solid #e2e8f0' } : undefined}>
+                {chaine.map(n => (
+                  <li key={n.code}><code dir="ltr">{n.code}</code><Link href={`/classes-therapeutiques/${n.code}`}>{atcLabel(n, lang) || n.code}</Link></li>
+                ))}
+              </ul>
+            ))}
+          </section>
+        )}
+        {liees.composants.length > 0 && (
+          <section className="dci-carte">
+            <h2>{t('Substances de cette association', 'مواد هذه التركيبة')}</h2>
+            <ListeDci items={liees.composants} lang={lang} />
+          </section>
+        )}
+        {liees.associations.length > 0 && (
+          <section className="dci-carte">
+            <h2>{t(`Associations avec ${dciUpper}`, `تركيبات تحتوي على ${dciUpper}`)}</h2>
+            <ListeDci items={liees.associations} lang={lang} />
+          </section>
+        )}
+        {classe && voisines.length > 0 && (
+          <section className="dci-carte">
+            <h2>{t('Autres substances de la classe', 'مواد أخرى من الصنف نفسه')}</h2>
+            <ListeDci items={[...voisines].sort((a, b) => b.nb_produits - a.nb_produits).slice(0, VOISINES).map(v => ({ dci: v.dci, n: v.nb_produits }))} lang={lang} />
+            {voisines.length > VOISINES && (
+              <p style={{ margin: '12px 0 0', fontSize: 14 }}>
+                <Link href={`/classes-therapeutiques/${classe.code}`}>{t(`Voir les ${voisines.length}`, `عرض الكل (${voisines.length})`)}</Link>
+              </p>
+            )}
+          </section>
+        )}
+        {rcp.anpp.length > 0 && (
+          <section className="dci-carte">
+            <h2>{t('RCP publiés par l\'ANPP', 'RCP المنشورة من الوكالة')}</h2>
+            <ul>
+              {rcp.anpp.slice(0, 10).map(r => (
+                <li key={r.rcp_id}>
+                  <a href={r.pdf_url} target="_blank" rel="noopener noreferrer">{r.nom_commercial} ↗</a>
+                  {r.laboratoire_anpp && <> <small>{r.laboratoire_anpp}</small></>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <section className="dci-carte">
+          <h2>{t('Aller plus loin', 'للمزيد')}</h2>
+          <ul>
+            {generiques > 0 && <li><Link href={`/substitution/${encodeURIComponent(dci.toLowerCase())}`}>{t('Génériques et substitution', 'الجنيسات والاستبدال')}</Link></li>}
+            <li><Link href="/outils/comparateur-medicaments">{t('Comparer deux médicaments', 'مقارنة دواءين')}</Link></li>
+            <li><Link href={`/recherche?q=${encodeURIComponent(dci)}`} rel="nofollow">{t('Rechercher cette substance', 'البحث عن هذه المادة')}</Link></li>
+            <li><Link href="/contact">{t('Signaler une erreur', 'الإبلاغ عن خطأ')}</Link></li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  )
 
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(filAriane) }} />
 
-      {/* Header */}
       <div className="page-header">
         <div className="container">
-          <Link href="/medicaments" className="detail-back-link">
-            {pickLang(lang, { fr: '← Médicaments', ar: '→ الأدوية' })}
-          </Link>
-          <div style={{ marginTop: 12 }}>
-            <div style={{ fontSize: 11, color: 'var(--slate-600)', fontFamily: 'var(--font-mono)', fontWeight: 600, letterSpacing: '.08em', marginBottom: 6 }}>
-              {pickLang(lang, { fr: 'DÉNOMINATION COMMUNE INTERNATIONALE', ar: 'الاسم العام الدولي' })}
-            </div>
-            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 32, fontWeight: 800, color: 'var(--navy)', margin: 0, textTransform: 'uppercase' }}>
-              {dci}
-            </h1>
-            <p style={{ color: 'var(--slate-600)', marginTop: 8, fontSize: 15 }}>
-              {pickLang(lang, {
-                fr: `${meds.length} médicament${meds.length > 1 ? 's' : ''} enregistré${meds.length > 1 ? 's' : ''} — dont ${generiques.length} générique${generiques.length > 1 ? 's' : ''} — ${locaux.length} fabriqué${locaux.length > 1 ? 's' : ''} en Algérie`,
-                ar: `${meds.length} دواء مسجل — منها ${generiques.length} جنيس — ${locaux.length} مصنع في الجزائر`,
-              })}
-            </p>
-          </div>
+          <nav aria-label={t('Fil d\'Ariane', 'مسار التنقل')} style={{ fontSize: 14, color: 'var(--slate-600)' }}>
+            <Link href="/medicaments" className="dci-lien">{t('Médicaments', 'الأدوية')}</Link>
+            {classe && <> › <Link href={`/classes-therapeutiques/${classe.code}`} className="dci-lien">{atcLabel(classe, lang) || classe.code}</Link></>}
+          </nav>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 34, fontWeight: 800, color: 'var(--navy)', margin: '10px 0 0', overflowWrap: 'anywhere' }}>
+            {displayName(dciUpper, lang)}
+          </h1>
+          <p style={{ color: 'var(--slate-600)', margin: '8px 0 0', fontSize: 16, lineHeight: 1.6 }}>
+            {introDci({ nbMeds: meds.length, nbGeneriques: generiques, nbLocaux: meds.filter(m => m.statut === 'F').length, nbMarques: marques.length }, lang)}
+          </p>
         </div>
       </div>
 
-      {/* Body */}
       <div className="page-body">
-        <div className="container" style={{ maxWidth: 1100 }}>
-
-          {/* Stats rapides */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 32 }}>
-            {[
-              { label: pickLang(lang, { fr: 'Total', ar: 'المجموع' }), value: meds.length, color: '#0284c7' },
-              { label: pickLang(lang, { fr: 'Génériques', ar: 'جنيسات' }), value: generiques.length, color: '#16a34a' },
-              { label: pickLang(lang, { fr: 'Fabriqués DZ', ar: 'صُنع في DZ' }), value: locaux.length, color: '#059669' },
-              { label: pickLang(lang, { fr: 'Importés', ar: 'مستوردة' }), value: importes.length, color: '#9333ea' },
-            ].map(stat => (
-              <div key={stat.label} style={{ background: 'white', border: '1.5px solid #e2e8f0', borderRadius: 10, padding: '16px 20px', textAlign: 'center' }}>
-                <div style={{ fontSize: 28, fontWeight: 800, color: stat.color }}>{stat.value}</div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 4, fontWeight: 600 }}>{stat.label}</div>
-              </div>
-            ))}
-          </div>
-
-          <AdInContent placement="top" style={{ margin: '0 auto 28px' }} />
-
-          {/* Lien substitution */}
-          {generiques.length > 0 && (
-            <div style={{ background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 10, padding: '14px 20px', marginBottom: 28, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 20 }}>🔄</span>
-              <div style={{ flex: 1 }}>
-                <strong style={{ color: '#15803d' }}>
-                  {pickLang(lang, { fr: `${generiques.length} générique(s) disponible(s)`, ar: `${generiques.length} جنيس(ات) متاحة` })}
-                </strong>
-                <span style={{ color: '#166534', fontSize: 13, marginLeft: 8 }}>
-                  {pickLang(lang, { fr: 'Voir les options de substitution', ar: 'عرض خيارات الاستبدال' })}
-                </span>
-              </div>
-              <Link href={`/substitution/${encodeURIComponent(dci.toLowerCase())}`} style={{
-                padding: '8px 16px', background: '#16a34a', color: 'white',
-                borderRadius: 7, fontSize: 13, fontWeight: 700, textDecoration: 'none',
-              }}>
-                {pickLang(lang, { fr: 'Voir la substitution', ar: 'الاستبدال' })}
-              </Link>
-            </div>
-          )}
-
-          {/* Présentation par nom commercial */}
-          <div className="section-title">
-            {pickLang(lang, { fr: `💊 Noms commerciaux de ${dci}`, ar: `💊 الأسماء التجارية لـ ${dci}` })}
-          </div>
-          <p style={{ color: '#475569', fontSize: 14, lineHeight: 1.6, margin: '8px 0 16px' }}>
-            {pickLang(lang, {
-              fr: `${dciUpper} est commercialisé en Algérie sous ${marques.length} nom${marques.length > 1 ? 's' : ''} commercia${marques.length > 1 ? 'ux' : 'l'}, pour ${meds.length} présentation${meds.length > 1 ? 's' : ''} (formes, dosages, laboratoires). Chaque bloc ci-dessous regroupe les présentations d'une même marque, avec un lien vers sa fiche détaillée.`,
-              ar: `يُسوَّق ${dciUpper} في الجزائر تحت ${marques.length} اسم تجاري، في ${meds.length} تقديم (أشكال، جرعات، مخابر). تجمع كل كتلة أدناه تقديمات علامة واحدة مع رابط إلى بطاقتها.`,
-            })}
-          </p>
-
-          <MarqueBlocks marques={marques} lang={lang} />
-
-          <InteractionsEntrantes items={interactionsVers} dci={dci} lang={lang} />
-
-          {/* Navigation */}
-          <div style={{ marginTop: 40, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <Link href="/medicaments" style={{
-              padding: '10px 20px', background: '#f1f5f9', color: '#334155',
-              borderRadius: 8, fontWeight: 600, fontSize: 13, textDecoration: 'none',
-              border: '1.5px solid #e2e8f0',
-            }}>
-              {pickLang(lang, { fr: '← Tous les médicaments', ar: '→ كل الأدوية' })}
-            </Link>
-            <Link href={`/recherche?q=${encodeURIComponent(dci)}`} style={{
-              padding: '10px 20px', background: '#0284c7', color: 'white',
-              borderRadius: 8, fontWeight: 600, fontSize: 13, textDecoration: 'none',
-            }}>
-              🔍 {pickLang(lang, { fr: 'Rechercher cette DCI', ar: 'البحث عن هذا الـ DCI' })}
-            </Link>
-          </div>
+        <div className="container" style={{ maxWidth: 1180 }}>
+          <FicheSecurite
+            lang={lang}
+            interactions={securiteInteractions}
+            allergies={securiteAllergies}
+            generiques={0}
+            rcp={false}
+            medicaments={meds.length}
+            panneaux={{
+              essentiel,
+              medicaments: (
+                <section id="medicaments">
+                  <h2 className="section-title">{t(`Noms commerciaux de ${dciUpper}`, `الأسماء التجارية لـ ${dciUpper}`)}</h2>
+                  <p style={{ color: '#475569', fontSize: 15, lineHeight: 1.6, margin: '8px 0 16px' }}>
+                    {t('Chaque bloc regroupe les présentations d\'une même marque, avec un lien vers leur fiche.', 'تجمع كل كتلة تقديمات علامة واحدة، مع رابط إلى بطاقتها.')}
+                    {aPrix && ` ${t('Un tiret signale un prix non renseigné.', 'الشَّرطة تعني أن السعر غير متوفر.')}`}
+                  </p>
+                  <MarqueBlocks marques={marques} lang={lang} ppa={ppa} />
+                </section>
+              ),
+              interactions: interactions ? (
+                <>
+                  <InteractionsAnsmSection fiche={interactions} lang={lang} />
+                  {entrantes}
+                </>
+              ) : null,
+              allergies: allergies && nbAllergies > 0 ? <AllergiesSection fiche={allergies} lang={lang} /> : null,
+            }}
+          />
         </div>
       </div>
       <AdInContent />

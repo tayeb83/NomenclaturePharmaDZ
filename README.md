@@ -38,6 +38,14 @@ par wilaya et commune. Interface bilingue **français / arabe** (RTL).
 - **Menu et recherche rapide** (Ctrl K) : une page s'ajoute dans `app/admin/nav.ts`, elle apparaît aux deux endroits.
 - L'admin a son propre layout, sans menu public, Bootstrap ni publicité : entre le site et l'admin, utiliser `<a>` et non `<Link>`.
 
+### 🧪 Page d'une substance (`/dci/<dci>`)
+- Onglets Essentiel, Médicaments, Interactions, Allergies (`FicheSecurite`, partagé avec la fiche médicament). Calculs : `lib/dci-core.ts` (`npm run test:dci`).
+- **RCP** : les faits viennent des seuls RCP de référence déposés pour la substance, portée « substance ». Un RCP de l'ANPP décrit un produit :
+  seul son lien s'affiche, car `rcp_faits.portee` vaut « substance » par défaut sans que personne l'ait décidé.
+- **Doublon** : si des interactions ANSM existent, le paragraphe « Interactions » de la monographie n'est pas affiché.
+- **Associations** : « A/B » garde sa propre page, liée à celles de A et de B (nom exact, sels non rapprochés).
+- Un bloc sans donnée le dit (« Non renseigné ») ; title et description n'annoncent prix, indications et interactions que s'ils sont sur la page.
+
 ### ⚠️ Interactions médicamenteuses (Thesaurus ANSM)
 - Onglet **Interactions** sur chaque fiche, FR et AR : par gravité (contre-indication,
   association déconseillée, précaution d'emploi, « à prendre en compte » replié),
