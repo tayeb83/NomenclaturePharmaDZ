@@ -17,7 +17,7 @@ import { NIVEAU } from '@/components/drug/InteractionsAnsmSection'
  * #allergies, #rcp et #meme-dci de la fiche continuent de fonctionner : ils ouvrent le bon onglet.
  */
 
-export type PanneauId = 'essentiel' | 'interactions' | 'allergies'
+export type PanneauId = 'essentiel' | 'medicaments' | 'interactions' | 'allergies'
 
 export type SecuriteInteractions = { total: number; items: { niveau: Niveau; nom: string; classe: boolean }[] }
 export type SecuriteAllergies = {
@@ -26,11 +26,11 @@ export type SecuriteAllergies = {
 }
 
 /** Ancre de la page → panneau qui la contient (les ancres inconnues sont laissées au navigateur). */
-const ANCRE_PAR_PANNEAU: Record<PanneauId, string | null> = { essentiel: null, interactions: 'interactions', allergies: 'allergies' }
+const ANCRE_PAR_PANNEAU: Record<PanneauId, string | null> = { essentiel: null, medicaments: 'medicaments', interactions: 'interactions', allergies: 'allergies' }
 const SIGNE = { exact: '', classe: ' ⊂', proche: ' ≈' } as const
 const t = (lang: Lang, fr: string, ar: string) => pickLang(lang, { fr, ar })
 
-export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, panneaux }: {
+export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, medicaments = 0, panneaux }: {
   lang: Lang
   interactions: SecuriteInteractions | null
   allergies: SecuriteAllergies | null
@@ -38,7 +38,9 @@ export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, 
   generiques: number
   /** vrai quand la fiche a un RCP officiel (raccourci vers #rcp) */
   rcp: boolean
-  panneaux: { essentiel: React.ReactNode; interactions: React.ReactNode | null; allergies: React.ReactNode | null }
+  /** page d'une substance : nombre de présentations de l'onglet « Médicaments » */
+  medicaments?: number
+  panneaux: { essentiel: React.ReactNode; medicaments?: React.ReactNode; interactions: React.ReactNode | null; allergies: React.ReactNode | null }
 }) {
   const [actif, setActif] = useState<PanneauId>('essentiel')
   const [apercu, setApercu] = useState<'in' | 'al' | null>(null)
@@ -46,7 +48,7 @@ export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, 
   const sentinelle = useRef<HTMLDivElement>(null)
 
   const aDuSecurite = Boolean(interactions || allergies)
-  const aDesOnglets = aDuSecurite
+  const aDesOnglets = aDuSecurite || Boolean(panneaux.medicaments)
 
   /** Hauteur du menu collant : les onglets se collent juste dessous. */
   useEffect(() => {
@@ -88,7 +90,8 @@ export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, 
     const p = panneau.dataset.panneau as PanneauId
     setActif(p)
     setApercu(null)
-    if (p === 'essentiel') requestAnimationFrame(() => cible.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    // une ancre à l'intérieur du panneau (nom commercial, par exemple) : on y descend
+    if (p === 'essentiel' || (p === 'medicaments' && id !== ANCRE_PAR_PANNEAU[p])) requestAnimationFrame(() => cible.scrollIntoView({ block: 'start', behavior: 'smooth' }))
     else alignerSurOnglets()
     return true
   }, [alignerSurOnglets])
@@ -189,6 +192,7 @@ export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, 
       {aDesOnglets && (
         <nav className="fs-onglets" role="tablist" aria-label={t(lang, 'Sections de la fiche', 'أقسام البطاقة')}>
           {onglet('essentiel', t(lang, 'Essentiel', 'الأساسي'))}
+          {panneaux.medicaments && onglet('medicaments', t(lang, 'Médicaments', 'الأدوية'), medicaments)}
           {interactions && onglet('interactions', t(lang, 'Interactions', 'التداخلات'), interactions.total, graves > 0 ? 'alerte' : undefined)}
           {allergies && onglet('allergies', t(lang, 'Allergies', 'الحساسيات'), allergies.total, 'rose')}
           {generiques > 0 && <a href="#meme-dci" className="fs-onglet">{t(lang, 'Génériques', 'الجنيسة')}<i>{generiques}</i></a>}
@@ -197,6 +201,9 @@ export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, 
       )}
 
       <div role="tabpanel" id="fs-panneau-essentiel" aria-labelledby="fs-onglet-essentiel" data-panneau="essentiel" hidden={actif !== 'essentiel'}>{panneaux.essentiel}</div>
+      {panneaux.medicaments && (
+        <div role="tabpanel" id="fs-panneau-medicaments" aria-labelledby="fs-onglet-medicaments" data-panneau="medicaments" hidden={actif !== 'medicaments'}>{panneaux.medicaments}</div>
+      )}
       {panneaux.interactions && (
         <div role="tabpanel" id="fs-panneau-interactions" aria-labelledby="fs-onglet-interactions" data-panneau="interactions" hidden={actif !== 'interactions'}>{panneaux.interactions}</div>
       )}

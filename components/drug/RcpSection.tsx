@@ -4,7 +4,7 @@ import { pickLang, type Lang } from '@/lib/i18n'
 import { RELATION_SIGNE, lienCim11, type CodeCim11, type Relation } from '@/lib/cim11'
 import { DeplierImpression } from '@/components/ui/DeplierImpression'
 import {
-  RCP_PORTAL_URL, bilanFrequences, feuDe, feuxDe, libelleDe, lignesEssentiel, pdfPageUrl, precisionDe, sansDoublons,
+  FEU_CLES, RCP_PORTAL_URL, bilanFrequences, feuDe, feuxDe, libelleDe, lignesEssentiel, pdfPageUrl, precisionDe, sansDoublons,
   type Feu, type FeuCle, type FeuItem, type Frequence, type Gravite, type InteractionEntrante, type Population, type RcpFait, type RcpLink, type SourceType,
 } from '@/lib/rcp-core'
 
@@ -379,7 +379,17 @@ function whatsappConseils(rcp: RcpLink, conseils: RcpFait[], partage: RcpPartage
  * automatique), puis posologie, contre-indications, interactions et effets repliés,
  * et les conseils au comptoir. Chaque information renvoie à sa page dans le PDF.
  */
-function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: RcpPartage }) {
+/** Feu sans donnée : gris et écrit en toutes lettres, pour qu'une absence ne se lise jamais comme « sans risque ». */
+function FeuAbsent({ cle, lang }: { cle: FeuCle; lang: Lang }) {
+  return (
+    <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', borderRadius: 10, padding: '7px 10px', minWidth: 0 }}>
+      <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em' }}>{FEU_TITRE[cle][lang]}</div>
+      <span style={{ display: 'block', fontSize: 13.5, marginTop: 2 }}>{pickLang(lang, { fr: 'Non renseigné', ar: 'غير مذكور' })}</span>
+    </div>
+  )
+}
+
+function CarteRcp({ rcp, lang, partage, quatreFeux }: { rcp: RcpLink; lang: Lang; partage?: RcpPartage; quatreFeux?: boolean }) {
   // `?? []` : une fiche déjà en cache avant l'ajout des faits n'a pas ce champ
   const faits = sansDoublons(rcp.faits ?? [])
   const de = (t: RcpFait['type']) => faits.filter(f => f.type === t)
@@ -451,6 +461,7 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
           {feux.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 135px), 1fr))', gap: 8, padding: '12px 15px' }}>
               {feux.map(it => <FeuCase key={it.cle} item={it} pdfUrl={pdf} lang={lang} />)}
+              {quatreFeux && FEU_CLES.filter(c => !feux.some(f => f.cle === c)).map(c => <FeuAbsent key={c} cle={c} lang={lang} />)}
             </div>
           )}
 
@@ -559,7 +570,13 @@ function CarteRcp({ rcp, lang, partage }: { rcp: RcpLink; lang: Lang; partage?: 
  * citée, avec un avertissement quand il décrit un autre produit de la même substance.
  * Les faits courts ne s'affichent qu'une fois relus.
  */
-export function RcpSection({ rcps, lang, partage }: { rcps: RcpLink[]; lang: Lang; partage?: RcpPartage }) {
+export function RcpSection({ rcps, lang, partage, quatreFeux }: {
+  rcps: RcpLink[]
+  lang: Lang
+  partage?: RcpPartage
+  /** page d'une substance : toujours quatre feux, « Non renseigné » pour ceux qui manquent */
+  quatreFeux?: boolean
+}) {
   if (rcps.length === 0) return null
   const anpp = rcps.some(estOfficiel)
   // documents du portail de l'ANPP, rattachés automatiquement (et non déposés dans l'admin)
@@ -584,7 +601,7 @@ export function RcpSection({ rcps, lang, partage }: { rcps: RcpLink[]; lang: Lan
             })}
       </div>
       <div style={{ marginTop: 12, display: 'grid', gap: 14 }}>
-        {rcps.map(r => <CarteRcp key={r.rcp_id} rcp={r} lang={lang} partage={partage} />)}
+        {rcps.map(r => <CarteRcp key={r.rcp_id} rcp={r} lang={lang} partage={partage} quatreFeux={quatreFeux} />)}
       </div>
       <p style={{ fontSize: 12.5, color: '#64748b', marginTop: 10, lineHeight: 1.6 }}>
         {portail

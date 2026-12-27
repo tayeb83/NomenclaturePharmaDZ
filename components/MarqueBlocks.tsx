@@ -5,12 +5,24 @@ import { medicamentPath } from '@/lib/medicament-url'
 import type { MarqueGroup } from '@/lib/dci-groups'
 import type { Enregistrement } from '@/lib/db-types'
 import { FormeIcon } from '@/components/ui/FormeIcon'
+import { clePpa, type PpaParFiche } from '@/lib/dci-core'
+import { formatPpa } from '@/lib/ppa-format'
 
 /**
  * Blocs « un nom commercial = un tableau de présentations », partagés par les
  * pages DCI et les pages famille de marque.
  */
-export function MarqueBlocks({ marques, lang }: { marques: MarqueGroup<Enregistrement>[]; lang: Lang }) {
+export function MarqueBlocks({ marques, lang, ppa }: {
+  marques: MarqueGroup<Enregistrement>[]
+  lang: Lang
+  /** PPA par présentation (clé clePpa) : ajoute la colonne « Prix » si au moins un prix est saisi */
+  ppa?: PpaParFiche
+}) {
+  const avecPrix = !!ppa && Object.keys(ppa).length > 0
+  const prixDe = (m: Enregistrement) => {
+    const p = ppa?.[clePpa(m.n_enreg, m.code)]
+    return p === undefined ? '—' : formatPpa(p, lang)
+  }
   return (
     <>
       {marques.length > 6 && (
@@ -48,6 +60,7 @@ export function MarqueBlocks({ marques, lang }: { marques: MarqueGroup<Enregistr
                     <th>{pickLang(lang, { fr: 'Laboratoire', ar: 'المخبر' })}</th>
                     <th>{pickLang(lang, { fr: 'Origine', ar: 'المصدر' })}</th>
                     <th>{pickLang(lang, { fr: 'Type', ar: 'النوع' })}</th>
+                    {avecPrix && <th>{pickLang(lang, { fr: 'Prix (PPA)', ar: 'السعر (PPA)' })}</th>}
                     <th />
                   </tr>
                 </thead>
@@ -69,6 +82,7 @@ export function MarqueBlocks({ marques, lang }: { marques: MarqueGroup<Enregistr
                           </span>
                         ) : '—'}
                       </td>
+                      {avecPrix && <td style={{ whiteSpace: 'nowrap' }}>{prixDe(med)}</td>}
                       <td>
                         <Link
                           href={medicamentPath('enregistrement', med.id, med)}
