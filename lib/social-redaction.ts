@@ -17,9 +17,9 @@ import Anthropic from '@anthropic-ai/sdk'
 import {
   controlerVariante, hashtagsPour, FB_APERCU_CHARS,
   type RubriqueSociale, type VarianteRedaction,
-} from './social-core'
+} from './social-core.ts'
 
-const MODEL = process.env.SOCIAL_REDACTION_MODEL || 'claude-opus-5-5'
+export const MODELE_REDACTION = process.env.SOCIAL_REDACTION_MODEL || 'claude-opus-5-5'
 
 export function redactionDisponible(): boolean {
   return !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)
@@ -116,7 +116,7 @@ export async function redigerVariantes(
   let response: Anthropic.Beta.Messages.BetaMessage
   try {
     response = await client.beta.messages.create({
-      model: MODEL,
+      model: MODELE_REDACTION,
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',

@@ -6,6 +6,7 @@ import { getMedicamentsByForme, getAllFormeList } from '@/lib/queries'
 import { FormeIcon } from '@/components/ui/FormeIcon'
 import { isLang, pickLang, type Lang } from '@/lib/i18n'
 import { medicamentPath } from '@/lib/medicament-url'
+import { avecTexteSeo } from '@/lib/seo-textes'
 import { AdInContent } from '@/components/ads/AdBanner'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const title = `${forme} — médicaments enregistrés en Algérie`
   const description = `Tous les médicaments sous forme de ${forme} enregistrés dans la nomenclature officielle MIPH Algérie.`
 
-  return {
+  return avecTexteSeo({
     title,
     description,
     alternates: { canonical },
@@ -40,7 +41,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
       locale: 'fr_DZ',
       url: canonical,
     },
-  }
+  }, canonical)
 }
 
 export const revalidate = 86400

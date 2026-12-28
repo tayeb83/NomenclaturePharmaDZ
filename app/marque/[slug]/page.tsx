@@ -9,6 +9,7 @@ import { medicalPageJsonLd, breadcrumbJsonLd } from '@/lib/schema'
 import { groupByMarque } from '@/lib/dci-groups'
 import { MIN_FAMILY_SIZE } from '@/lib/marque'
 import { MarqueBlocks } from '@/components/MarqueBlocks'
+import { avecTexteSeo } from '@/lib/seo-textes'
 import { AdInContent } from '@/components/ads/AdBanner'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
@@ -41,7 +42,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     ' Fiches détaillées et génériques — nomenclature MIPH.'
   const canonical = `${APP_URL}/marque/${params.slug}`
 
-  return {
+  return avecTexteSeo({
     title,
     description: description.length > 158 ? description.slice(0, 157).replace(/[\s,;(]+\S*$/, '') + '…' : description,
     // Une famille d'une seule présentation reproduirait sa fiche : on la
@@ -49,7 +50,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     ...(meds.length < MIN_FAMILY_SIZE ? { robots: { index: false, follow: true } } : {}),
     alternates: { canonical },
     openGraph: { title, description, type: 'website', siteName: 'DwaDZ', locale: 'fr_DZ', url: canonical },
-  }
+  }, canonical)
 }
 
 export default async function MarquePage({ params }: { params: { slug: string } }) {

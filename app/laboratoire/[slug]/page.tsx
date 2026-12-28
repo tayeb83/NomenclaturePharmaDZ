@@ -8,6 +8,7 @@ import {
   laboToSlug,
 } from '@/lib/queries'
 import { LaboClient } from './LaboClient'
+import { avecTexteSeo } from '@/lib/seo-textes'
 import { AdInContent } from '@/components/ads/AdBanner'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const stats = await getLaboStats(laboName)
   const total = stats?.total_enregistres ?? 0
 
-  return {
+  return avecTexteSeo({
     title: `${laboName} — Portefeuille pharmaceutique Algérie`,
     description: `${laboName} : ${total} produits enregistrés dans la nomenclature algérienne (MIPH). Statistiques DCI, retraits, AMM non renouvelées, répartition local/importé.`,
     keywords: [
@@ -39,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: `${APP_URL}/laboratoire/${params.slug}`,
       type: 'website',
     },
-  }
+  }, `${APP_URL}/laboratoire/${params.slug}`)
 }
 
 export const revalidate = 3600

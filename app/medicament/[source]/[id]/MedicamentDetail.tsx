@@ -28,6 +28,7 @@ import { medicalPageJsonLd, breadcrumbJsonLd, faqJsonLd } from '@/lib/schema'
 import { marqueSlug, MIN_FAMILY_SIZE } from '@/lib/marque'
 import { buildMedicamentFaq } from '@/lib/medicament-faq'
 import { buildMedicamentTitle, buildMedicamentDescription, medicamentDesignation, pickClasseAtc, type SeoExtras } from '@/lib/medicament-seo'
+import { avecTexteSeo } from '@/lib/seo-textes'
 import { PrintButton } from '@/components/ui/PrintButton'
 import { GlossarySection } from '@/components/ui/GlossarySection'
 import { BackButton } from '@/components/ui/BackButton'
@@ -235,7 +236,7 @@ export async function buildMedicamentMetadata(
   // on n'impose pas ce budget d'index aux fiches qui valent d'être trouvées.
   const robots = med.source === 'non_renouvele' ? { index: false, follow: true } : undefined
 
-  return {
+  return avecTexteSeo({
     title,
     description,
     ...(robots ? { robots } : {}),
@@ -253,7 +254,7 @@ export async function buildMedicamentMetadata(
       images: [{ url: shareImage, width: 1200, height: 630, alt: med.nom_marque }],
     },
     twitter: { card: 'summary_large_image', title, description, images: [shareImage] },
-  }
+  }, canonical, extras.ppa != null ? formatPpa(extras.ppa, lang) : null)
 }
 
 export async function MedicamentDetail(

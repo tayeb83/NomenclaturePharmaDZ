@@ -256,6 +256,20 @@ Tests : `npm run test:demandes`.
 - `/admin/recherches` : termes sans résultat, fautes corrigées, dosages ou formes absents ; ajout de synonymes (`search_synonyms`). Site seulement, aucun identifiant de visiteur, purge à 12 mois (30 jours pour un terme saisi une fois).
 - Mise en route : `psql "$DATABASE_URL" -f sql/52_recherches_suivi.sql`. Tests : `npm run test:search` (partie base : `TEST_DATABASE_URL`).
 
+### 📈 Agent SEO (`/admin/seo`, `sql/53_seo_agent.sql`)
+
+- **Ce qu'il fait** : chaque mardi (`/api/cron/seo-weekly`), il relève 28 jours de performances Google, choisit jusqu'à 10 pages (peu cliquées pour leur
+  rang, ou entre le 5e et le 20e rang) et Claude propose un titre, une description et un conseil de lien ou de contenu. Règles : `lib/seo-core.ts`.
+- **Rien n'est en ligne sans accord.** « Mettre en ligne » écrit dans `seo_textes`, que les pages lisent par `avecTexteSeo()` (fiches FR/AR, DCI, marque,
+  substitution, classe, laboratoire, forme). « Annuler » rend le texte automatique. Les autres pages (articles, gardes…) se corrigent à la main.
+- **Garde-fous** : un chiffre ou une promesse (prix, notice, indications…) absents de la page actuelle font écarter la proposition ; un montant est toujours
+  refusé, `{prix}` étant remplacé par le PPA du jour à l'affichage.
+- **Suivi** : avant / après, sur le dernier relevé commencé après la décision (un mois environ). Une page traitée repose 60 jours.
+- **Sans l'API Google** : import de l'export Search Console (`.xlsx` ou `Pages.csv`) dans la page.
+- Mise en route : `psql "$DATABASE_URL" -f sql/53_seo_agent.sql` ; `ANTHROPIC_API_KEY` pour la rédaction. Relevé automatique : créer un compte de service
+  Google Cloud, activer l'API « Google Search Console », ajouter l'adresse du compte comme utilisateur (accès restreint) de la propriété, puis définir
+  `GSC_SERVICE_ACCOUNT_JSON` et `GSC_SITE_URL`. Tests : `npm run test:seo` (partie base : `TEST_DATABASE_URL`).
+
 ### 💬 Messages des visiteurs (`sql/51_avis.sql`)
 - Accès : menu du haut, encadré avant le pied de page (`AvisAcces.tsx`) et bouton « Votre avis » au bord de l'écran (`components/avis/`, toutes les pages sauf l'admin ; dans la barre du bas sur les fiches en mobile) et page `/contact` :
   idée, erreur, critique ou autre, e-mail facultatif, page et titre de la fiche joints. Lecture dans `/admin/avis`, compteur dans le menu et le tableau de bord.

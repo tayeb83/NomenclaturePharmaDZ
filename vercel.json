@@ -30,6 +30,10 @@
       "schedule": "0 8 * * *"
     },
     {
+      "path": "/api/cron/seo-weekly",
+      "schedule": "0 4 * * 2"
+    },
+    {
       "path": "/api/cron/training-purge",
       "schedule": "30 3 * * *"
     }
