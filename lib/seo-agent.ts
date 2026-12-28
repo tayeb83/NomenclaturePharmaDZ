@@ -1,6 +1,6 @@
 /** DwaDZ — Agent SEO : relevés, choix des pages, décisions (sql/53_seo_agent.sql). */
 import {
-  MAX_EN_ATTENTE, REPOS_JOURS, cheminDuSite, choisirPages, lireMeta, masquerPrix,
+  MAX_EN_ATTENTE, REPOS_JOURS, cheminDuSite, choisirPages, lireContenu, lireMeta, masquerPrix,
   type PageGoogle, type TextePage, type TypeAction,
 } from './seo-core.ts'
 import type { PropositionSeo } from './seo-redaction.ts'
@@ -30,7 +30,7 @@ export async function enregistrerReleve(run: Run, source: 'api' | 'fichier', p: 
     [source, p.debut, p.fin, JSON.stringify(pages)])
 }
 
-export type EtatPage = TextePage & { etat: 'ok' | 'inaccessible' | 'redirigee' | 'noindex' | 'absente' }
+export type EtatPage = TextePage & { contenu?: string[]; etat: 'ok' | 'inaccessible' | 'redirigee' | 'noindex' | 'absente' }
 
 /** Le titre et la description servis aujourd'hui. Seules les pages indexables à leur adresse canonique sont « ok ». */
 export async function lirePage(chemin: string, base = URL_SITE, f: typeof fetch = fetch): Promise<EtatPage> {
@@ -40,9 +40,10 @@ export async function lirePage(chemin: string, base = URL_SITE, f: typeof fetch 
     if (res.status >= 300 && res.status < 400) return { ...vide, etat: 'redirigee' }
     if (res.status === 404 || res.status === 410) return { ...vide, etat: 'absente' }
     if (!res.ok) return { ...vide, etat: 'inaccessible' }
-    const m = lireMeta(await res.text())
+    const html = await res.text()
+    const m = lireMeta(html)
     const etat = m.noindex ? 'noindex' : m.canonical && cheminDuSite(m.canonical, base) !== chemin ? 'redirigee' : 'ok'
-    return { etat, titre: m.titre && masquerPrix(m.titre), description: m.description && masquerPrix(m.description) }
+    return { etat, titre: m.titre && masquerPrix(m.titre), description: m.description && masquerPrix(m.description), contenu: lireContenu(html) }
   } catch { return { ...vide, etat: 'inaccessible' } }
 }
 

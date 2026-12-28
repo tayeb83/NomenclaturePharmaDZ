@@ -1,6 +1,6 @@
 /**
  * DwaDZ — Rédaction des propositions SEO (Claude). Un seul appel pour toute la liste.
- * Claude ne voit que le texte actuel de la page et les requêtes Google ; ce qu'il écrit est contrôlé
+ * Claude ne voit que le texte et le contenu actuels de la page, et les requêtes Google ; ce qu'il écrit est contrôlé
  * (controlerTexte) et un champ qui avance un chiffre ou une promesse absents de la page est écarté.
  * Rien n'est en ligne sans validation dans /admin/seo.
  */
@@ -10,11 +10,11 @@ import { MODELE_REDACTION, RedactionError } from './social-redaction.ts'
 import type { ActionSeo } from './seo-agent.ts'
 
 export type PropositionSeo = { titre: string | null; description: string | null; raison: string | null; conseil: string; alertes: string[] }
-type ARediger = Pick<ActionSeo, 'id' | 'chemin' | 'type' | 'clics' | 'impressions' | 'position' | 'requetes' | 'titre_actuel' | 'description_actuelle'>
+type ARediger = Pick<ActionSeo, 'id' | 'chemin' | 'type' | 'clics' | 'impressions' | 'position' | 'requetes' | 'titre_actuel' | 'description_actuelle'> & { contenu?: string[] }
 
 const SYSTEM = `Tu es le référenceur de DwaDZ, le site de la nomenclature des médicaments enregistrés en Algérie. Ses lecteurs sont des patients, des pharmaciens et des médecins algériens qui arrivent de Google.
 
-On te donne des pages du site, avec le titre et la description que Google affiche aujourd'hui et, quand on les connaît, les requêtes tapées. Pour chacune, écris un titre et une description qui donnent davantage envie de cliquer, ou qui répondent mieux aux requêtes.
+On te donne des pages du site, avec le titre et la description que Google affiche aujourd'hui, ce que la page contient (sections et tableaux) et, quand on les connaît, les requêtes tapées. Pour chacune, écris un titre et une description qui donnent davantage envie de cliquer, ou qui répondent mieux aux requêtes.
 
 Deux situations :
 - "ctr" : la page est en première page de Google mais peu cliquée. Le titre et la description sont la cause probable.
@@ -27,11 +27,11 @@ Règles de rédaction :
 - Ton factuel d'un site de santé : pas de superlatif, de majuscules d'insistance, d'emoji ni d'accroche racoleuse.
 
 Exactitude, sans exception :
-- N'annonce que ce que le titre ou la description actuels annoncent déjà : ce sont les seules preuves de ce que contient la page. Si les visiteurs cherchent un prix ou une notice que la page n'annonce pas, ne les promets pas ; dis-le dans le conseil.
-- Aucun chiffre, dosage, laboratoire ou indication qui ne soit pas dans le texte actuel.
+- N'annonce que ce qui figure dans le titre, la description ou le contenu fournis. Si les visiteurs cherchent un prix ou une notice que la page n'a pas, ne les promets pas ; dis-le dans le conseil.
+- Aucun chiffre, dosage, laboratoire ou indication qui ne soit pas dans ces données.
 - ${PRIX} est remplacé par le prix du jour. Reprends ce repère tel quel si tu cites le montant, uniquement s'il figure dans le texte actuel. N'écris jamais de montant.
 - Évite les nombres de médicaments ou de génériques : ils changent à chaque nomenclature.
-- Si le texte actuel est déjà le meilleur, rends une chaîne vide pour ce champ.
+- Donne toujours un titre et une description, différents des actuels : l'administrateur compte sur ta proposition et n'a rien d'autre à écrire. Sans requêtes connues, déduis ce que cherche le visiteur du nom du médicament et du contenu de la page.
 
 Pour chaque page, donne aussi :
 - "raison" : une phrase en français, ce que ta proposition change et pourquoi.
@@ -63,7 +63,7 @@ export async function redigerPropositions(actions: ARediger[], client: Anthropic
   const donnees = actions.map(a => ({
     id: a.id, adresse: cheminLisible(a.chemin), langue: langueChemin(a.chemin), situation: a.type,
     impressions: a.impressions, clics: a.clics, rang_moyen: Math.round(a.position * 10) / 10,
-    titre_actuel: a.titre_actuel ?? '', description_actuelle: a.description_actuelle ?? '', requetes: a.requetes,
+    titre_actuel: a.titre_actuel ?? '', description_actuelle: a.description_actuelle ?? '', contenu: a.contenu ?? [], requetes: a.requetes,
   }))
 
   let reponse: Anthropic.Beta.Messages.BetaMessage
@@ -99,7 +99,7 @@ export async function redigerPropositions(actions: ARediger[], client: Anthropic
     const garder = (champ: 'titre' | 'description', actuel: string | null) => {
       const t = lire(p[champ])
       if (!t || t === actuel) return null
-      const c = controlerTexte(champ, t, a.chemin, { titre: a.titre_actuel, description: a.description_actuelle })
+      const c = controlerTexte(champ, t, a.chemin, { titre: a.titre_actuel, description: [a.description_actuelle, ...(a.contenu ?? [])].join('\n') })
       const refus = [...c.bloquants, ...c.inexacts]
       if (refus.length) { alertes.push(`${champ === 'titre' ? 'Titre écarté' : 'Description écartée'} (« ${t} ») : ${refus.join(' ; ')}`); return null }
       return t

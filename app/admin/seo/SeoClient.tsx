@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { ActionSeo, Analyse, dernierReleve } from '@/lib/seo-agent'
-import { DESCRIPTION_MAX, MAX_EN_ATTENTE, PRIX, REPOS_JOURS, TITRE_MAX, cheminLisible, conseilParDefaut, controlerTexte, estModifiable, langueChemin } from '@/lib/seo-core'
+import { DESCRIPTION_MAX, MAX_EN_ATTENTE, PRIX, REPOS_JOURS, TITRE_MAX, cheminLisible, conseilParDefaut, controlerTexte, estModifiable, langueChemin, sansProposition } from '@/lib/seo-core'
+import { propositionModele } from '@/lib/seo-modele'
 
 type Data = { gsc: boolean; claude: boolean; releve: Awaited<ReturnType<typeof dernierReleve>>; actions: ActionSeo[] }
 
@@ -32,6 +33,8 @@ function Champ({ champ, a, valeur, changer }: { champ: 'titre' | 'description'; 
   const max = champ === 'titre' ? TITRE_MAX : DESCRIPTION_MAX
   const t = valeur.trim()
   const c = t ? controlerTexte(champ, t, a.chemin, { titre: a.titre_actuel, description: a.description_actuelle }) : null
+  // La proposition de Claude a été contrôlée avec tout le contenu de la page, que le navigateur n'a pas.
+  const inexacts = t === a[champ] ? [] : c?.inexacts ?? []
   const dir = langueChemin(a.chemin) === 'ar' ? 'rtl' : 'ltr'
   return (
     <div style={{ display: 'grid', gap: 4 }}>
@@ -41,7 +44,7 @@ function Champ({ champ, a, valeur, changer }: { champ: 'titre' | 'description'; 
       </label>
       <div className="adm-mu" style={{ fontSize: 13 }}>Actuel : <span dir="auto">{actuel || 'non lu'}</span></div>
       {c?.bloquants.map(m => <div key={m} style={{ color: 'var(--adm-bad)', fontSize: 13 }}>À corriger : {m}</div>)}
-      {c && [...c.inexacts, ...c.alertes].map(m => <div key={m} style={{ color: 'var(--adm-warn)', fontSize: 13 }}>À vérifier : {m}</div>)}
+      {c && [...inexacts, ...c.alertes].map(m => <div key={m} style={{ color: 'var(--adm-warn)', fontSize: 13 }}>À vérifier : {m}</div>)}
     </div>
   )
 }
@@ -50,9 +53,11 @@ function Mesures({ p }: { p: { clics: number; impressions: number; position: num
   return <>{nf.format(p.impressions)} affichages, {nf.format(p.clics)} clics ({ctr(p)}), rang {dec(p.position)}</>
 }
 
-function Carte({ a, recharger }: { a: ActionSeo; recharger: () => Promise<void> }) {
-  const [titre, setTitre] = useState(a.titre ?? '')
-  const [description, setDescription] = useState(a.description ?? '')
+function Carte({ a, redaction, recharger }: { a: ActionSeo; redaction: boolean; recharger: () => Promise<void> }) {
+  const attend = sansProposition(a)
+  const modele = attend ? propositionModele(a.chemin, { titre: a.titre_actuel, description: a.description_actuelle }) : null
+  const [titre, setTitre] = useState(a.titre ?? modele?.titre ?? '')
+  const [description, setDescription] = useState(a.description ?? modele?.description ?? '')
   const [occupe, setOccupe] = useState(false)
   const [err, setErr] = useState('')
   const modifiable = estModifiable(a.chemin)
@@ -72,15 +77,19 @@ function Carte({ a, recharger }: { a: ActionSeo; recharger: () => Promise<void> 
         <div className="adm-mu" style={{ marginTop: 4 }}><Mesures p={a} />. Gain estimé : {nf.format(a.gain)} clic{a.gain > 1 ? 's' : ''} (du {jour(a.debut)} au {jour(a.fin)})</div>
         {a.requetes.length > 0 && <div style={{ marginTop: 4, fontSize: 13 }}>Recherches Google : {a.requetes.map((q, i) => <span key={q}>{i > 0 && ', '}<b dir="auto">{q}</b></span>)}</div>}
       </div>
-      {a.raison && <p style={{ margin: 0 }}>{a.raison}</p>}
+      {redaction && attend
+        ? <p className="adm-mu" style={{ margin: 0 }}>Claude écrit une proposition pour cette page…</p>
+        : (attend ? modele : a.raison) && <p style={{ margin: 0 }}><b>{attend ? 'Proposition automatique :' : 'Proposition de Claude :'}</b> {attend ? modele!.raison : a.raison}</p>}
+      <fieldset disabled={redaction && attend} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'grid', gap: 12 }}>
       <Champ champ="titre" a={a} valeur={titre} changer={setTitre} />
       <Champ champ="description" a={a} valeur={description} changer={setDescription} />
+      </fieldset>
       {[a.titre_actuel, a.description_actuelle].some(t => t?.includes(PRIX)) && <div className="adm-mu">{PRIX} est remplacé par le prix du jour à l’affichage.</div>}
       {a.alertes.map(m => <div key={m} className="adm-mu" dir="auto">{m}</div>)}
       <div><b>À faire en plus :</b> {a.conseil || conseilParDefaut(a.type, a.chemin)}</div>
       {!modifiable && <div className="adm-mu">Le titre de cette page se change à la main (article ou code), puis cliquez sur « Fait à la main ».</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {modifiable && <button type="button" className="adm-btn p" disabled={occupe || (!titre.trim() && !description.trim())} onClick={() => agir({ action: 'appliquer', titre, description })}>Mettre en ligne</button>}
+        {modifiable && <button type="button" className="adm-btn p" disabled={occupe || (redaction && attend) || (!titre.trim() && !description.trim())} onClick={() => agir({ action: 'appliquer', titre, description })}>Mettre en ligne</button>}
         <button type="button" className="adm-btn" disabled={occupe} onClick={() => agir({ action: 'faite' })}>Fait à la main</button>
         <button type="button" className="adm-btn d" disabled={occupe} onClick={() => agir({ action: 'refuser' })}>Refuser</button>
       </div>
@@ -159,7 +168,7 @@ export default function SeoClient() {
 
   const attente = data?.actions.filter(a => a.statut === 'proposee') ?? []
   const traitees = data?.actions.filter(a => a.statut !== 'proposee') ?? []
-  const sansTexte = attente.filter(a => !a.redigee_le).length
+  const sansTexte = attente.filter(sansProposition).length
   const r = data?.releve
 
   return (
@@ -167,7 +176,7 @@ export default function SeoClient() {
       <div className="adm-head">
         <div>
           <h1>Agent SEO</h1>
-          <p>Les pages que Google montre déjà et qui peuvent recevoir plus de clics. Rien ne change sur le site sans votre accord. Une page traitée n’est pas reproposée avant {REPOS_JOURS} jours.</p>
+          <p>Les pages que Google montre déjà et qui peuvent recevoir plus de clics. Chaque carte est préremplie : relisez, corrigez au besoin, puis mettez en ligne. Rien ne change sur le site sans votre accord. Une page traitée n’est pas reproposée avant {REPOS_JOURS} jours.</p>
         </div>
         {data?.gsc && <button type="button" className="adm-btn p" disabled={!!etape} onClick={() => lancer(() => envoyer({ action: 'analyser' }))}>Analyser maintenant</button>}
       </div>
@@ -199,12 +208,12 @@ export default function SeoClient() {
       {data && sansTexte > 0 && !etape && (
         <div className="adm-card">
           {data.claude
-            ? <>{sansTexte} action{sansTexte > 1 ? 's' : ''} sans proposition. <button type="button" className="adm-btn" onClick={() => lancer(null)}>Rédiger avec Claude</button></>
-            : <>Sans ANTHROPIC_API_KEY, les pages sont choisies mais les textes restent à écrire.</>}
+            ? <>{sansTexte} carte{sansTexte > 1 ? 's ont' : ' a'} une proposition automatique, utilisable telle quelle. Claude peut en écrire une plus précise. <button type="button" className="adm-btn p" onClick={() => lancer(null)}>Améliorer avec Claude</button></>
+            : <>Propositions automatiques. Pour des textes écrits par Claude, ajoutez ANTHROPIC_API_KEY dans Vercel.</>}
         </div>
       )}
       {data && !attente.length && !etape && r && <div className="adm-card adm-mu">Aucune action en attente.</div>}
-      {attente.map(a => <Carte key={`${a.id}-${a.redigee_le}`} a={a} recharger={charger} />)}
+      {attente.map(a => <Carte key={`${a.id}-${a.redigee_le}`} a={a} redaction={etape.startsWith('Rédaction')} recharger={charger} />)}
       {traitees.length > 0 && <Suivi actions={traitees} recharger={charger} />}
     </div>
   )

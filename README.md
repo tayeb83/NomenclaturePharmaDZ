@@ -260,6 +260,7 @@ Tests : `npm run test:demandes`.
 
 - **Ce qu'il fait** : chaque mardi (`/api/cron/seo-weekly`), il relève 28 jours de performances Google, choisit jusqu'à 10 pages (peu cliquées pour leur
   rang, ou entre le 5e et le 20e rang) et Claude propose un titre, une description et un conseil de lien ou de contenu. Règles : `lib/seo-core.ts`.
+- **Toujours une proposition** : chaque carte est préremplie par un modèle (`lib/seo-modele.ts`), puis par Claude, qui lit aussi les sections et tableaux de la page.
 - **Rien n'est en ligne sans accord.** « Mettre en ligne » écrit dans `seo_textes`, que les pages lisent par `avecTexteSeo()` (fiches FR/AR, DCI, marque,
   substitution, classe, laboratoire, forme). « Annuler » rend le texte automatique. Les autres pages (articles, gardes…) se corrigent à la main.
 - **Garde-fous** : un chiffre ou une promesse (prix, notice, indications…) absents de la page actuelle font écarter la proposition ; un montant est toujours
