@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maquettes rappels et sécurité</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Alegreya+Sans:wght@400;500;700;800&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#12233f;--blue:#1d4e9e;--blueL:#e4edf7;--brass:#b98425;--ww:#f1f4f4;--mut:#475569;--line:#d9e0e8;--red:#b3261e;--redL:#fdf0ef;--amb:#92500a;--ambL:#fdf4e3;--grn:#1b6f50;--grnL:#e8f5ef;--dis:'Amiri',Georgia,serif;--mono:'DM Mono',ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#dfe5ea;color:var(--navy);font:16px/1.5 'Alegreya Sans','Amiri',system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}a{color:var(--blue)}
+h1,h2,h3,p,ul,dl,dd{margin:0}ul{padding:0;list-style:none}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.outil{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;position:sticky;top:0;z-index:9}
+.outil>div{max-width:1200px;margin:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.outil button{min-height:42px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 13px;cursor:pointer;font-weight:700}
+.outil button[aria-pressed=true]{background:var(--navy);color:#fff}
+.outil .fin{margin-inline-start:auto;display:flex;gap:6px}
+.why{max-width:1200px;margin:14px auto;padding:0 16px;color:#334155;max-width:1200px}
+.cadre{max-width:1200px;margin:0 auto 50px;background:var(--ww);container-type:inline-size;box-shadow:0 8px 30px #12233f2b;overflow:hidden}
+.cadre.tel{max-width:400px;border:8px solid #1e293b;border-radius:30px}
+/* site */
+.nav{background:linear-gradient(135deg,#173f82,#1d4e9e);color:#fff;padding:9px 24px;display:flex;gap:20px;align-items:center}
+.nav img{width:40px}.nav b{font:700 20px var(--dis)}.nav span{padding:6px 2px}.nav .on{border-bottom:3px solid #e3b65b;font-weight:700}
+.zel{height:14px;border-block:1px solid var(--brass);background:#e4edf2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 56 56'%3E%3Cpolygon points='28,3 33.2,15.4 45.7,10.3 40.6,22.8 53,28 40.6,33.2 45.7,45.7 33.2,40.6 28,53 22.8,40.6 10.3,45.7 15.4,33.2 3,28 15.4,22.8 10.3,10.3 22.8,15.4' fill='%231d4e9e' fill-opacity='.12' stroke='%231d4e9e' stroke-opacity='.4' stroke-width='1.4'/%3E%3C/svg%3E") center}
+.tete{background:var(--blueL);border-bottom:1px solid var(--brass);padding:24px}
+.tete h1{font:700 34px/1.2 var(--dis);text-wrap:balance}.tete p{color:var(--mut);max-width:66ch;margin-top:4px}
+.fil{font-size:14px;color:var(--mut);margin-bottom:6px}
+.corps{padding:24px;display:grid;gap:22px}
+.deux{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:26px;align-items:start}
+.pile{display:grid;gap:18px}
+h2{font:700 24px/1.25 var(--dis)}h3{font-size:17px}
+.bloc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+.lot{font-family:var(--mono);letter-spacing:.02em}
+.st{display:inline-flex;align-items:center;gap:7px;font-weight:800;border-radius:6px;padding:2px 9px;font-size:14px;white-space:nowrap}
+.rappel{color:var(--red);background:var(--redL)}.quar,.reco{color:var(--amb);background:var(--ambL)}.levee{color:var(--grn);background:var(--grnL)}
+.st i{width:10px;height:10px;background:currentColor;flex:none}.rappel i{clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}.quar i{clip-path:polygon(50% 0,100% 100%,0 100%)}.reco i{border-radius:50%}.levee i{clip-path:polygon(0 50%,20% 32%,40% 55%,82% 8%,100% 26%,40% 94%)}
+/* vérificateur */
+.verif{background:var(--navy);color:#fff;border-radius:12px;padding:22px}
+.verif form{display:flex;gap:10px;margin:12px 0 8px;flex-wrap:wrap}
+.verif input{flex:1 1 220px;height:54px;border:0;border-radius:8px;padding:0 16px;font:500 21px var(--mono);background:#fff;color:var(--navy)}
+.cta{min-height:46px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:var(--blue);color:#fff;font-weight:800;padding:0 20px;cursor:pointer;text-decoration:none}
+.verif .cta{background:#e3b65b;color:var(--navy);min-height:54px}
+.verif small{color:#cbd5e1;font-size:14.5px}.verif small button{background:none;border:0;color:#fff;text-decoration:underline;font-family:var(--mono);cursor:pointer;padding:6px 4px}
+.res{margin-top:12px;border-radius:8px;padding:14px 16px;background:#fff;color:var(--navy)}.res:empty{display:none}
+/* liste */
+.puces{display:flex;gap:8px;flex-wrap:wrap}.puces button{min-height:42px;border:1px solid #b8c4d2;background:#fff;border-radius:999px;padding:0 15px;cursor:pointer;font-weight:700}.puces [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.liste{background:#fff;border:1px solid var(--line);border-radius:12px}
+.liste li{display:grid;grid-template-columns:170px minmax(0,1fr) 190px;gap:16px;padding:15px 18px;border-top:1px solid var(--line);align-items:start}.liste li:first-child{border:0}
+.liste b{font:700 20px/1.2 var(--dis)}.liste p{color:var(--mut);font-size:15px}.liste .lot{font-size:16px;color:var(--navy)}.liste time{display:block;font-size:14px;color:var(--mut);margin-top:5px}
+/* rappel */
+.gros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--red);border-radius:12px;background:#fff}
+.gros div{padding:16px 18px;border-inline-start:1px solid #eccfcc}.gros div:first-child{border:0}.gros dt{color:var(--mut)}.gros dd{font:500 27px/1.2 var(--mono);overflow-wrap:anywhere}
+.et{display:grid;gap:12px;margin-top:10px}.et li{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px}.et time{font-weight:800}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin-top:10px}.kv dt{color:var(--mut)}.kv dd{font-weight:700}
+.band{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--redL);border:2px solid var(--red);border-radius:12px;padding:14px 18px}
+.band b{color:var(--red);font-size:18px}
+.gris{color:var(--mut);font-size:15px}
+.liens li{padding:11px 0;border-top:1px solid var(--line)}.liens li:first-child{border:0}.liens span{display:block;color:var(--mut);font-size:14.5px}
+.choix{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.choix button{min-height:58px;text-align:start;border:2px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:700}.choix [aria-pressed=true]{border-color:var(--blue);background:var(--blueL)}
+.sortie{border:2px solid var(--blue)}.sortie ul{margin:10px 0 14px;display:grid;gap:5px;padding-inline-start:18px;list-style:disc}
+.act{display:flex;gap:10px;flex-wrap:wrap}.sec{background:#fff;color:var(--blue);border:2px solid var(--blue)}
+.tri{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.verrou{background:#eef1f5;border:1px dashed #8a99ab;border-radius:12px;padding:16px 18px}
+section[hidden]{display:none}[dir=rtl]{font-size:18px}
+@container(max-width:700px){.nav{padding:8px 14px}.nav span{display:none}.tete,.corps{padding:18px 14px}.tete h1{font-size:28px}.deux,.tri{grid-template-columns:minmax(0,1fr)}.liste li{grid-template-columns:minmax(0,1fr);gap:7px}.liste time{display:inline;margin-inline-start:10px}.gros{grid-template-columns:minmax(0,1fr)}.gros div{border:0;border-top:1px solid #eccfcc;padding:11px 16px}.et li{grid-template-columns:minmax(0,1fr);gap:0}.band .cta{width:100%}}
+</style></head><body>
+<div class="outil"><div id="menu"></div></div>
+<p class="why" id="why"></p>
+<div class="cadre" id="cadre">
+<div class="nav"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IkR3YURaIGxvZ28iPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJiZ0dyYWQiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzA2NWY0NiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwNDc4NTciLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBpbGxHcmVlbkdyYWQiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzRhZGU4MCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMxNmEzNGEiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InJlZEdyYWQiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2Y4NzE3MSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNkYzI2MjYiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8Y2xpcFBhdGggaWQ9ImNhcHN1bGVDbGlwIj4KICAgICAgPHJlY3QgeD0iMTQiIHk9IjMyIiB3aWR0aD0iNjQiIGhlaWdodD0iMjYiIHJ4PSIxMyIvPgogICAgPC9jbGlwUGF0aD4KICA8L2RlZnM+CgogIDwhLS0gQmFja2dyb3VuZCBjaXJjbGUgLS0+CiAgPGNpcmNsZSBjeD0iNjAiIGN5PSI2MCIgcj0iNTgiIGZpbGw9InVybCgjYmdHcmFkKSIvPgogIDxjaXJjbGUgY3g9IjYwIiBjeT0iNjAiIHI9IjU4IiBmaWxsPSJub25lIiBzdHJva2U9InJnYmEoMjU1LDI1NSwyNTUsMC4yKSIgc3Ryb2tlLXdpZHRoPSIyIi8+CgogIDwhLS0gTWFpbiBjYXBzdWxlIHBpbGwgKHRpbHRlZCAtMzDCsCkgLS0+CiAgPGcgdHJhbnNmb3JtPSJyb3RhdGUoLTMwLDQ2LDQ3KSI+CiAgICA8cmVjdCB4PSIxNCIgeT0iMzIiIHdpZHRoPSI2NCIgaGVpZ2h0PSIyNiIgcng9IjEzIiBmaWxsPSJ3aGl0ZSIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuNSkiIHN0cm9rZS13aWR0aD0iMSIvPgogICAgPHJlY3QgeD0iMTQiIHk9IjMyIiB3aWR0aD0iMzIiIGhlaWdodD0iMjYiIHJ4PSIxMyIgZmlsbD0idXJsKCNwaWxsR3JlZW5HcmFkKSIgY2xpcC1wYXRoPSJ1cmwoI2NhcHN1bGVDbGlwKSIvPgogICAgPGxpbmUgeDE9IjQ2IiB5MT0iMzIiIHgyPSI0NiIgeTI9IjU4IiBzdHJva2U9InJnYmEoMjU1LDI1NSwyNTUsMC43KSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KICAgIDxyZWN0IHg9IjE2IiB5PSIzNCIgd2lkdGg9IjYwIiBoZWlnaHQ9IjYiIHJ4PSIzIiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMjUpIi8+CiAgPC9nPgoKICA8IS0tIFJlZCBvdmFsIHRhYmxldCAtLT4KICA8ZWxsaXBzZSBjeD0iODQiIGN5PSI4MCIgcng9IjE4IiByeT0iMTIiIGZpbGw9InVybCgjcmVkR3JhZCkiIHN0cm9rZT0icmdiYSgyNTUsMjU1LDI1NSwwLjQpIiBzdHJva2Utd2lkdGg9IjEuNSIvPgogIDxlbGxpcHNlIGN4PSI4MCIgY3k9Ijc2IiByeD0iNyIgcnk9IjQiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4yMikiIHRyYW5zZm9ybT0icm90YXRlKC0xNSw4MCw3NikiLz4KCiAgPCEtLSBTbWFsbCB3aGl0ZStyZWQgaGFsZi1jYXBzdWxlIChib3R0b20gbGVmdCkgLS0+CiAgPGcgdHJhbnNmb3JtPSJyb3RhdGUoMTUsMjYsODgpIj4KICAgIDxyZWN0IHg9IjE0IiB5PSI4MiIgd2lkdGg9IjI0IiBoZWlnaHQ9IjEyIiByeD0iNiIgZmlsbD0icmdiYSgyNTUsMjU1LDI1NSwwLjg1KSIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuNCkiIHN0cm9rZS13aWR0aD0iMSIvPgogICAgPHJlY3QgeD0iMTQiIHk9IjgyIiB3aWR0aD0iMTIiIGhlaWdodD0iMTIiIHJ4PSI2IiBmaWxsPSJyZ2JhKDIyMCwzOCwzOCwwLjgpIi8+CiAgPC9nPgoKICA8IS0tICJEWiIgYmFkZ2UgdG9wLXJpZ2h0IC0tPgogIDxjaXJjbGUgY3g9IjkyIiBjeT0iMjgiIHI9IjE2IiBmaWxsPSJyZ2JhKDAsMCwwLDAuMjUpIi8+CiAgPHRleHQgeD0iOTIiIHk9IjMzIiBmaWxsPSJ3aGl0ZSIgZm9udC1zaXplPSIxMyIgZm9udC13ZWlnaHQ9IjkwMCIgdGV4dC1hbmNob3I9Im1pZGRsZSIKICAgICAgICBmb250LWZhbWlseT0iJ0RNIFNhbnMnLEFyaWFsLHNhbnMtc2VyaWYiIGxldHRlci1zcGFjaW5nPSItMC41Ij5EWjwvdGV4dD4KPC9zdmc+Cg==" alt=""><b>DwaDZ</b><span>Médicaments</span><span>Pharmacies de garde</span><span>Comparateur</span><span class="on">Alertes</span><span>Plus</span></div><div class="zel"></div>
+
+<section id="alertes">
+ <div class="tete"><h1>Alertes et rappels de lots</h1><p>Rappels, quarantaines et retraits publiés par les autorités algériennes, avec les numéros de lot en clair.</p></div>
+ <div class="corps">
+  <div class="verif"><h2>Mon lot est-il rappelé ?</h2><form id="f"><input id="q" aria-label="Numéro de lot" value="3254" autocomplete="off"><button class="cta">Vérifier</button></form>
+  <small>Le numéro est imprimé sur la boîte, près de la date de péremption. Essayez : <button data-l="17271303">17271303</button> <button data-l="13E009">13E009</button> <button data-l="ABC99">ABC99</button></small><div class="res" id="res" aria-live="polite"></div></div>
+  <div class="puces" id="puces"></div><ul class="liste" id="liste"></ul>
+  <p class="gris">Les retraits du marché et les enregistrements non renouvelés restent dans leurs onglets actuels.</p>
+ </div>
+</section>
+
+<section id="rappel" hidden>
+ <div class="tete"><p class="fil">Alertes › Rappels de lots › Neurovit</p><h1>Rappel de lot : Neurovit 250 mg/250 mg, comprimé</h1><p>Thiamine (vitamine B1) et pyridoxine (vitamine B6), laboratoire Saidal</p></div>
+ <div class="corps"><dl class="gros"><div><dt>Lot rappelé</dt><dd>3254</dd></div><div><dt>Péremption</dt><dd>09/2027</dd></div><div><dt>Statut</dt><dd style="font:700 25px/1.3 var(--dis);color:var(--red)">Rappel en cours</dd></div></dl>
+ <div class="deux"><div class="pile">
+  <div class="bloc"><h2>Votre boîte porte ce lot ?</h2><p style="margin-top:6px">Ne l'utilisez plus et montrez-la à votre pharmacien. Il vous dira comment poursuivre votre traitement. Les autres lots de Neurovit ne sont pas visés par ce courrier.</p><p class="gris" style="margin-top:8px">Conseil rédigé par DwaDZ, à faire valider par un pharmacien.</p></div>
+  <div class="bloc"><h2>Ce que dit le courrier</h2><p style="margin-top:6px">Le ministère de la Santé demande le rappel du lot et son remplacement dans l'ensemble des établissements utilisateurs. <b>Le motif n'est pas précisé.</b></p>
+   <ul class="et"><li><time>13 avril 2026</time><span>Courrier de l'ANPP n° 404/MIP/ANPP/DG/2026</span></li><li><time>5 mai 2026</time><span>Courrier du ministère de la Santé n° 21/MS/DGPES/DPP/2026</span></li><li><time>25 mai 2026</time><span>Mise en ligne par le CNPM</span></li></ul></div></div>
+  <div class="pile"><div class="bloc"><h3>Source officielle</h3><p style="margin:6px 0 12px">Centre national de pharmacovigilance et de matériovigilance</p><a href="https://cnpm.org.dz/alertes/rappel-de-lot-du-produit-neurovit-chlorhydrate-thiamine-chlorhydrate-de-pyroxidine-comprime-250mg-250mg/">Voir le courrier scanné</a></div>
+  <div class="bloc"><h3>Dans DwaDZ</h3><ul class="liens"><li><a href="#fiche">Fiche Neurovit</a></li><li><a href="#declarer">Signaler un effet ou un défaut</a></li><li><a href="#alertes">Tous les rappels</a></li></ul></div></div></div>
+ </div>
+</section>
+
+<section id="arabe" hidden dir="rtl" lang="ar">
+ <div class="tete"><p class="fil">التنبيهات ‹ سحب الحصص ‹ Neurovit</p><h1>سحب حصة من دواء <bdi>Neurovit</bdi></h1><p>ثيامين (فيتامين B1) وبيريدوكسين (فيتامين B6)، أقراص <bdi>250mg/250mg</bdi>، مخبر صيدال</p></div>
+ <div class="corps"><dl class="gros"><div><dt>رقم الحصة المسحوبة</dt><dd><bdi>3254</bdi></dd></div><div><dt>تاريخ انتهاء الصلاحية</dt><dd><bdi>09/2027</bdi></dd></div><div><dt>الحالة</dt><dd style="font:700 25px/1.3 var(--dis);color:var(--red)">السحب جارٍ</dd></div></dl>
+ <div class="deux"><div class="bloc"><h2>هل تحمل علبتك هذا الرقم؟</h2><p>توقف عن استعمالها واعرضها على الصيدلي، وسيرشدك إلى كيفية مواصلة علاجك. الحصص الأخرى من هذا الدواء غير معنية بهذه المراسلة.</p><p class="gris" style="margin-top:8px">ترجمة ونصيحة أولية، قيد المراجعة.</p></div>
+ <div class="bloc"><h3>المصدر الرسمي</h3><p>المركز الوطني لليقظة الدوائية واليقظة بخصوص العتاد الطبي</p><p>سبب السحب غير مذكور في المراسلة.</p></div></div></div>
+</section>
+
+<section id="fiche" hidden>
+ <div class="tete"><p class="fil">Médicaments › Neurovit</p><h1>Neurovit 250 mg/250 mg, comprimé</h1><p>Thiamine et pyridoxine, laboratoire Saidal</p></div>
+ <div class="corps"><div class="band"><div><b>Un lot de ce médicament est rappelé</b><p>Lot <span class="lot">3254</span>, péremption 09/2027. Les autres lots ne sont pas visés.</p></div><a class="cta" style="background:var(--red)" href="#rappel">Voir le rappel</a></div>
+ <div class="deux"><div class="bloc" style="min-height:330px"><h2>Essentiel</h2><p class="gris" style="margin-top:6px">Le contenu actuel de la fiche reste ici, inchangé : onglets Essentiel, Interactions et Allergies, puis RCP et génériques.</p></div>
+ <div class="pile"><div class="bloc"><h2>Sécurité</h2><ul class="liens"><li><a href="#rappel">1 rappel de lot</a><span>Mis en ligne le 25 mai 2026</span></li><li><a href="#declarer">Signaler un effet indésirable</a><span>Vers la fiche officielle du CNPM</span></li><li><a href="#declarer">Signaler un défaut de qualité</a><span>Couleur, odeur ou emballage anormal</span></li></ul></div>
+ <div class="bloc"><h3>Documents de sécurité</h3><p class="gris">Aucun document connu de DwaDZ pour ce médicament. La liste officielle des mesures de réduction du risque est réservée aux professionnels inscrits au CNPM.</p></div></div></div></div>
+</section>
+
+<section id="declarer" hidden>
+ <div class="tete"><h1>Signaler un problème avec un médicament</h1><p>Deux questions pour trouver la bonne fiche officielle. DwaDZ n'enregistre aucune information de santé.</p></div>
+ <div class="corps deux"><div class="pile"><div class="bloc"><h2>Vous êtes</h2><div class="choix" id="c1"></div></div><div class="bloc"><h2>Que s'est-il passé ?</h2><div class="choix" id="c2"></div></div></div>
+ <div class="pile"><div class="bloc sortie" id="sortie" aria-live="polite"></div><div class="band" style="display:block"><b>Réaction grave ?</b><p>Gêne pour respirer, gonflement du visage ou malaise : allez aux urgences avant de déclarer.</p></div></div></div>
+</section>
+
+<section id="biblio" hidden>
+ <div class="tete"><h1>Bibliothèque pharmacovigilance</h1><p>Les publications du CNPM, classées et reliées à DwaDZ. Chaque lien ouvre le site officiel.</p></div>
+ <div class="corps"><div class="tri" id="docs"></div><div class="verrou"><h3>Réservé aux professionnels inscrits au CNPM</h3><p>Liste des mesures de réduction du risque, informations professionnelles et veille réglementaire. DwaDZ n'en reproduit pas le contenu. <a href="https://cnpm.org.dz/wp-login.php">Se connecter sur le site du CNPM</a></p></div></div>
+</section>
+</div>
+<script>{
+const $=i=>document.getElementById(i),S={rappel:'Rappel de lot',quar:'Quarantaine',levee:'Quarantaine levée',reco:'Recommandation'};
+const V=[['alertes','Alertes','Le rappel de lot devient cherchable. Le vérificateur accepte une saisie incomplète et ne conclut jamais qu\'un lot est sûr.'],['rappel','Page d\'un rappel','Une page par rappel, avec sa propre adresse : c\'est elle que Google peut trouver pour « rappel Neurovit ».'],['arabe','En arabe','La même page en arabe. Traduction provisoire, à relire.'],['fiche','Fiche médicament','Le bandeau n\'apparaît que si un rappel est en cours. Il nomme le lot, pour ne pas faire croire que tout le médicament est retiré.'],['declarer','Déclarer','Le visiteur est orienté vers la bonne fiche du CNPM. Cliquez sur les choix.'],['biblio','Bibliothèque','Documents, vaccins et contenus réservés, sans recopier les textes du CNPM.']];
+const A=[ // relevés sur les courriers scannés ; m=1 : dispositif, titre seul
+['quar','Réactif anti-D','Dispositif médical, alerte MV12','','','20 octobre 2026',1],['rappel','Cathéter court','Dispositif médical, alerte MV13','','','20 octobre 2026',1],
+['rappel','Neurovit 250 mg/250 mg','Thiamine et pyridoxine, comprimé, Saidal',['3254'],'09/2027','25 mai 2026'],
+['rappel','Omnipaque 300 mg, flacon de 100 ml','Iohexol, solution injectable, GE Healthcare',['17271303'],'','25 mai 2026'],
+['rappel','Omnipaque 350 mg, flacon de 100 ml','Iohexol, solution injectable, GE Healthcare',['17271306'],'','25 mai 2026'],
+['rappel','Calcifor','Pidolate de calcium, solution buvable, LAD Pharma',['23-118'],'01/2027','25 mai 2026'],
+['reco','Fosaprépital 150 mg','Fosaprépitant, lyophilisat injectable, Sophal. Conserver à 5 °C ± 3 °C',['13F002AB'],'02/2027','25 mai 2026'],
+['levee','Fosaprépital 150 mg','Fosaprépitant, poudre pour perfusion, Sophal',['13E009AA'],'07/2026','25 mai 2026']];
+const st=k=>`<span class="st ${k}"><i></i>${S[k]}</span>`,norm=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^(LOT)?(NO?(?=\d))?/,'');
+const show=()=>{const h=location.hash.slice(1),v=V.find(x=>x[0]===h)||V[0];V.forEach(x=>$(x[0]).hidden=x!==v);$('why').textContent=v[2];document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v[0]));scrollTo(0,0)};
+$('menu').innerHTML=V.map(v=>`<button data-v="${v[0]}">${v[1]}</button>`).join('')+'<span class="fin"><button data-w="" aria-pressed="true">Ordinateur</button><button data-w="tel" aria-pressed="false">Téléphone</button></span>';
+$('menu').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('v'in b.dataset)location.hash=b.dataset.v;else{$('cadre').classList.toggle('tel',!!b.dataset.w);document.querySelectorAll('[data-w]').forEach(x=>x.setAttribute('aria-pressed',x===b))}};
+addEventListener('hashchange',show);
+const F=[['Tout',()=>1],['Rappels de lots',a=>a[0]==='rappel'],['Quarantaines',a=>a[0]==='quar'||a[0]==='levee'],['Médicaments',a=>!a[6]],['Dispositifs médicaux',a=>a[6]]];
+const list=n=>{$('puces').innerHTML=F.map((f,i)=>`<button data-i="${i}" aria-pressed="${i===n}">${f[0]} (${A.filter(f[1]).length})</button>`).join('');$('liste').innerHTML=A.filter(F[n][1]).map(a=>`<li><div>${st(a[0])}<time>${a[5]}</time></div><div><b>${a[1]==='Neurovit 250 mg/250 mg'?`<a href="#rappel">${a[1]}</a>`:a[1]}</b><p>${a[2]}</p></div><div>${a[3]?`Lot <span class="lot">${a[3][0]}</span>${a[4]?`<p>Péremption ${a[4]}</p>`:'<p>Péremption non précisée</p>'}`:'<p>Lots : voir le courrier officiel</p>'}</div></li>`).join('')};
+$('puces').onclick=e=>{const b=e.target.closest('button');if(b)list(+b.dataset.i)};
+const check=()=>{const n=norm($('q').value),L=A.filter(a=>a[3]);let o='';if(n.length<3)o='<b>Saisissez au moins 3 caractères du numéro de lot.</b>';else{const x=L.filter(a=>norm(a[3][0])===n),p=x.length?x:L.filter(a=>{const l=norm(a[3][0]);return l.includes(n)||n.includes(l)});
+o=p.length?(x.length?'':'<p><b>Numéro proche, pas identique.</b> Comparez chaque caractère avec votre boîte.</p>')+p.map(a=>`<p style="margin-top:6px">${st(a[0])} <b>${a[1]}</b>, lot <span class="lot">${a[3][0]}</span>${a[4]?', péremption '+a[4]:''}</p>`).join('')+'<p style="margin-top:6px">Vérifiez aussi le nom du médicament : deux produits peuvent porter le même numéro.</p>':'<b>Aucune alerte connue de DwaDZ pour ce numéro.</b><p>Cela ne garantit pas que le lot est sans problème. En cas de doute, demandez à votre pharmacien.</p>'}$('res').innerHTML=o};
+$('f').onsubmit=e=>{e.preventDefault();check()};document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{$('q').value=b.dataset.l;check()});
+const C1=['Patient ou proche','Professionnel de santé'],C2=['Effet indésirable','Défaut de qualité','Réaction après un vaccin','Problème avec un dispositif'],U='https://cnpm.org.dz/';let a=0,b=0;
+const dec=()=>{[['c1',C1,a],['c2',C2,b]].forEach(([i,c,n])=>$(i).innerHTML=c.map((t,k)=>`<button data-k="${k}" aria-pressed="${k===n}">${t}</button>`).join(''));
+const r=[[a?'Fiche de pharmacovigilance (fiche jaune)':'Fiche des patients','pharmacovigilance/',['Nom et dosage du médicament','Date de début et date de la réaction','Autres médicaments pris',...(a?['Dossier malade en plus, si le cas est grave']:[])]],['Fiche défaut de qualité','pharmacovigilance/',['Nom du médicament et numéro de lot','Date de péremption','Description du défaut','La boîte, à conserver']],['Fiche vaccinovigilance (fiche blanche)','vaccinovigilance/',['Nom du vaccin et numéro de lot','Date de vaccination','Date et description de la réaction']],['Fiche matériovigilance ou réactovigilance','materiovigilance-reactovigilance/',['Nom du dispositif et numéro de lot','Date et description de l\'incident','Le dispositif, à conserver si possible']]][b];
+$('sortie').innerHTML=`<h2>${r[0]}</h2><p style="margin-top:8px"><b>À préparer</b></p><ul>${r[2].map(x=>`<li>${x}</li>`).join('')}</ul><div class="act"><a class="cta" href="${U+r[1]}">Ouvrir sur le site du CNPM</a></div><p class="gris" style="margin-top:12px">Par e-mail : cnpm@cnpm.org.dz<br>Par téléphone : +213 20 39 66 16${a?'':'<br>Votre pharmacien peut vous aider à la remplir.'}</p>`};
+$('c1').onclick=e=>{const t=e.target.closest('button');if(t){a=+t.dataset.k;dec()}};$('c2').onclick=e=>{const t=e.target.closest('button');if(t){b=+t.dataset.k;dec()}};
+const D=U+'documentations-et-publications/';
+$('docs').innerHTML=[['Guides',[['Guide des bonnes pratiques de pharmacovigilance','Version finale annoncée en janvier 2026',D+'guide-des-bonnes-pratiques-de-pharmacovigilance/'],['Modèle de plan de gestion des risques','Projet, mis à jour en octobre 2026',D+'draft-annexe-bppv-template-pgr-algerien/']]],['Vaccins',[['Calendrier vaccinal national','En vigueur depuis le 15 octobre 2023',U+'vaccin/'],['Guide pratique de mise en œuvre du calendrier 2023','Pour les vaccinateurs',D+'guide-pratique-de-mise-en-oeuvre-du-calendrier-national-de-vaccination-2023/']]],['Courriers de pharmacovigilance',[['Volume 12','2024',D+'courrier-phv-vol-12-2024/'],['Volume 11','2023',D+'courrier-vol-11-2023/'],['Volume 10','2022',D+'courrier-vol-10-2022/']]],['Bon usage des médicaments',[['Lévothyroxine et jeûne','Article DwaDZ à écrire, relié à la page lévothyroxine',U+'medicaments/'],['Valproate et grossesse','Article DwaDZ à écrire, relié à la page valproate',U+'medicaments/'],['Paracétamol et ibuprofène chez l\'enfant','Article DwaDZ à écrire, relié aux deux substances',U+'medicaments/']]]].map(([t,l])=>`<div class="bloc"><h2>${t}</h2><ul class="liens">${l.map(x=>`<li><a href="${x[2]}">${x[0]}</a><span>${x[1]}</span></li>`).join('')}</ul></div>`).join('');
+list(0);check();dec();show();
+}</script></body></html>
