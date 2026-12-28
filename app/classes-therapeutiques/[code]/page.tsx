@@ -5,6 +5,7 @@ import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { getAtcNode, getAtcAncestors, getAtcChildrenWithCounts, getDcisByAtcPrefix } from '@/lib/queries'
 import { isLang, pickLang, type Lang } from '@/lib/i18n'
+import { avecTexteSeo } from '@/lib/seo-textes'
 import { AdInContent } from '@/components/ads/AdBanner'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
@@ -26,12 +27,12 @@ export async function generateMetadata({ params }: { params: { code: string } })
   const title = `${code} — ${label} : médicaments en Algérie`
   const description = `Classe thérapeutique ATC ${code} (${label}) : substances actives et médicaments enregistrés dans la nomenclature pharmaceutique algérienne (MIPH).`
 
-  return {
+  return avecTexteSeo({
     title,
     description,
     alternates: { canonical },
     openGraph: { title, description, type: 'website', siteName: 'DwaDZ', locale: 'fr_DZ', url: canonical },
-  }
+  }, canonical)
 }
 
 export default async function AtcCodePage({ params }: { params: { code: string } }) {

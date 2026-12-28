@@ -9,6 +9,7 @@ import { isLang, pickLang, type Lang } from '@/lib/i18n'
 import { getCountryFlag } from '@/lib/countryFlag'
 import { medicamentPath } from '@/lib/medicament-url'
 import { medicalPageJsonLd } from '@/lib/schema'
+import { avecTexteSeo } from '@/lib/seo-textes'
 import { AdInContent } from '@/components/ads/AdBanner'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'https://www.dzair-pharma.net'
@@ -47,7 +48,7 @@ export async function generateMetadata({ params }: { params: { dci: string } }):
   const title = `Substitution ${dci} — génériques enregistrés en Algérie`
   const description = `Tous les génériques de ${dci} enregistrés dans la nomenclature officielle MIPH Algérie. Trouvez les équivalents disponibles.`
 
-  return {
+  return avecTexteSeo({
     title,
     description,
     alternates: { canonical },
@@ -59,7 +60,7 @@ export async function generateMetadata({ params }: { params: { dci: string } }):
       locale: 'fr_DZ',
       url: canonical,
     },
-  }
+  }, canonical)
 }
 
 export const revalidate = 86400

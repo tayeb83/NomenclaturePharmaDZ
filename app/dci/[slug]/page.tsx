@@ -19,6 +19,7 @@ import { getInteractionsAnsm } from '@/lib/interactions'
 import { allergiesDeDci } from '@/lib/allergies-core'
 import { getInteractionsVers, getRcpForDci, RCP_PORTAL_URL } from '@/lib/rcp'
 import { MarqueBlocks } from '@/components/MarqueBlocks'
+import { avecTexteSeo } from '@/lib/seo-textes'
 import { AdInContent } from '@/components/ads/AdBanner'
 import { FicheSecurite, type SecuriteAllergies, type SecuriteInteractions } from '@/components/drug/FicheSecurite'
 import { InteractionsAnsmSection } from '@/components/drug/InteractionsAnsmSection'
@@ -89,7 +90,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const title = buildDciTitle(seo)
   const description = buildDciDescription(seo)
 
-  return {
+  return avecTexteSeo({
     title,
     description,
     keywords: [
@@ -98,7 +99,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     ],
     alternates: { canonical },
     openGraph: { title, description, type: 'website', siteName: 'DwaDZ', locale: 'fr_DZ', url: canonical },
-  }
+  }, canonical)
 }
 
 export const revalidate = 86400 // 24h
