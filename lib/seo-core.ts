@@ -145,6 +145,15 @@ export function lireMeta(html: string): { titre: string | null; description: str
   }
 }
 
+/** Ce que la page montre : titres de sections (sans les questions, qui ne prouvent pas une réponse) et lignes des tableaux. */
+export function lireContenu(html: string): string[] {
+  const corps = /<main\b[\s\S]*<\/main>/i.exec(html)?.[0] ?? ''
+  const texte = (s: string) => masquerPrix(decoder(s.replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).slice(0, 160)
+  const sections = [...corps.matchAll(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map(m => texte(m[2])).filter(s => s && !/[?؟]$/.test(s))
+  const lignes = [...corps.matchAll(/<th\b[^>]*scope="row"[^>]*>([\s\S]*?)<\/th>\s*<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m => [texte(m[1]), texte(m[2])]).filter(l => l[0] && l[1]).map(l => l.join(' : '))
+  return [...new Set([...sections.slice(0, 20), ...lignes.slice(0, 25)])]
+}
+
 // ─── Textes : prix, contrôle, application ────────────────────
 
 /** Repère remplacé à l'affichage par le PPA du moment : un prix écrit en dur deviendrait faux. */
@@ -210,6 +219,9 @@ export function appliquerTexte<T extends MetaPage>(meta: T, texte: TextePage | u
     ...(meta.twitter ? { twitter: { ...meta.twitter, ...champs } } : {}),
   }
 }
+
+/** Rien d'utilisable de Claude : pas encore passé, ou ses deux textes ont été écartés. */
+export const sansProposition = (a: TextePage & { redigee_le: string | null }) => !a.redigee_le || (!a.titre && !a.description)
 
 /** Conseil par défaut, quand Claude n'est pas configuré. */
 export const conseilParDefaut = (type: TypeAction, chemin: string) =>

@@ -5,6 +5,9 @@ import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { appliquerTexte, cheminDuSite, choisirPages, controlerTexte, estModifiable, langueChemin, lireFeuillePages, lireMeta, masquerPrix, normaliserChemin, reperesCtr, type PageGoogle } from '../../lib/seo-core.ts'
+import { lireContenu, sansProposition } from '../../lib/seo-core.ts'
+import { propositionModele } from '../../lib/seo-modele.ts'
+import { buildMedicamentDescription, buildMedicamentTitle } from '../../lib/medicament-seo.ts'
 import { analyser, annulerAction, appliquerAction, classerAction, dernierReleve, enregistrerReleve, lirePage, listerActions, type EtatPage } from '../../lib/seo-agent.ts'
 import { redigerPropositions } from '../../lib/seo-redaction.ts'
 import { ouvrirSearchConsole, periodeApi } from '../../lib/search-console.ts'
@@ -53,7 +56,7 @@ test('lecture d’une page : entités, suffixe du site, robots, prix masqué', a
   const html = `<html><head><title>L&#x27;X &amp; Y | DwaDZ</title><meta name="description" content="Prix : 1 250,50 DA."/><link rel="canonical" href="${BASE}/dci/x"/></head>`
   assert.deepEqual(lireMeta(html), { titre: "L'X & Y", description: 'Prix : 1 250,50 DA.', noindex: false, canonical: `${BASE}/dci/x` })
   const f = (corps: string, status = 200) => (async () => new Response(corps, { status })) as unknown as typeof fetch
-  assert.deepEqual(await lirePage('/dci/x', BASE, f(html)), { etat: 'ok', titre: "L'X & Y", description: 'Prix : {prix}.' })
+  assert.deepEqual(await lirePage('/dci/x', BASE, f(html)), { etat: 'ok', titre: "L'X & Y", description: 'Prix : {prix}.', contenu: [] })
   assert.equal((await lirePage('/dci/z', BASE, f(html))).etat, 'redirigee')
   assert.equal((await lirePage('/dci/x', BASE, f('<meta name="robots" content="noindex, follow"/>'))).etat, 'noindex')
   assert.equal((await lirePage('/dci/x', BASE, f('', 404))).etat, 'absente')
@@ -87,6 +90,45 @@ test('texte appliqué : métadonnées et partage ; {prix} sans prix laisse le te
   assert.deepEqual(appliquerTexte(m, { titre: null, description: 'Prix {prix}' }, null), m)
 })
 
+test('contenu de la page : sections et tableaux, prix masqué, questions écartées', () => {
+  assert.deepEqual(lireContenu('<h2>Menu</h2><main><h1>X&amp;Y</h1><h2><span>📋</span> Interactions</h2><h2>Où trouver la posologie ?</h2><table><tr><th scope="row">PPA</th><td><b>250 DA</b></td></tr><tr><th scope="row">Vide</th><td></td></tr></table></main>'),
+    ['X&Y', '📋 Interactions', 'PPA : {prix}'])
+  assert.deepEqual(lireContenu('<h1>x</h1>'), [])
+})
+
+test('modèle : une proposition valable pour chaque genre de page', () => {
+  const med = (source: string, m: object) => ({ source, nom_marque: 'CO-DOLYC', dci: 'PARACETAMOL/CODEINE PHOSPHATE HEMIHYDRATE', dosage: '500MG/30MG', forme: 'COMPRIME', labo: 'LYC', code_atc: null, ...m }) as any
+  const long = { nom_marque: 'TRAUSAN', dci: 'CITICOLINE', dosage: '100MG/ML OU 10G/100ML', forme: 'SOL. BUV. GTTES' }
+  const trausan = { ...long, dosage: '100MG/ML' }
+  const cas: [string, any, any][] = [['enregistrement', {}, {}], ['enregistrement', {}, { ppa: 250, hasRcp: true, classe: 'ANALGESIQUES' }], ['enregistrement', { nom_marque: 'TAHOR', dci: 'ATORVASTATINE', dosage: '20MG' }, { hasRcp: true }], ['retrait', long, {}], ['retrait', trausan, {}],
+    ['enregistrement', { nom_marque: 'OTRIVINE', dci: 'XYLOMETAZOLINE', dosage: '0,1%', forme: 'SOL. NAS. GTTES' }, { ppa: 90 }]]
+  for (const lang of ['fr', 'ar'] as const) for (const [source, m, x] of cas) {
+    const actuel = { titre: buildMedicamentTitle(med(source, m), lang, x), description: masquerPrix(buildMedicamentDescription(med(source, m), lang, x)) }
+    const chemin = `${lang === 'ar' ? '/ar' : ''}/medicament/${source}/225/x`
+    const p = propositionModele(chemin, actuel)
+    if (process.env.VOIR) console.log(actuel, p)
+    assert.ok(p?.titre && p.description, JSON.stringify([lang, source, actuel, p]))
+    assert.equal(p.description.includes('{prix}'), !!x.ppa)
+    // Une dénomination très longue ne laisse pas la place de la substance.
+    if (m !== long) assert.ok(p.description.toUpperCase().includes(med(source, m).dci), JSON.stringify([actuel, p]))
+  }
+  const autres: [string, string, string][] = [
+    ['/dci/paracetamol', 'PARACETAMOL en Algérie : prix', 'PARACETAMOL en Algérie : 3 médicaments enregistrés. Noms commerciaux : DOLIPRANE. Prix (PPA).'],
+    ['/marque/doliprane', 'DOLIPRANE : dosages, formes et génériques en Algérie', 'DOLIPRANE en Algérie : 3 présentations.'],
+    ['/substitution/paracetamol', 'Substitution PARACETAMOL — génériques enregistrés en Algérie', 'Tous les génériques.'],
+    ['/laboratoire/sanofi', 'SANOFI — Portefeuille pharmaceutique Algérie', 'SANOFI : 3 produits.'],
+    ['/classes-therapeutiques/N02', 'N02 — Analgésiques : médicaments en Algérie', 'Classe N02.'], ['/forme/sirop', 'sirop — médicaments enregistrés en Algérie', 'Tous.'],
+  ]
+  for (const [c, titre, description] of autres) {
+    const p = propositionModele(c, { titre, description })
+    if (process.env.VOIR) console.log(p)
+    assert.ok(p?.titre && p.description, c)
+  }
+  assert.equal(propositionModele('/articles/x', { titre: 'a', description: 'b' }), null)
+  assert.equal(propositionModele('/dci/x', { titre: null, description: null }), null)
+  assert.ok(sansProposition({ redigee_le: '2026-12-28', titre: null, description: null }))
+})
+
 const action = { id: 7, chemin: FICHE, type: 'ctr' as const, clics: 1, impressions: 100, position: 3, requetes: ['doliprane prix'], titre_actuel: ACTUEL.titre, description_actuelle: ACTUEL.description }
 const claude = (pages: unknown, stop_reason = 'end_turn') => {
   const appels: any[] = []
@@ -103,6 +145,8 @@ test('rédaction : un champ inexact est écarté et signalé, le reste gardé', 
   assert.equal(p.raison, 'r')
   assert.ok(p.conseil)
   assert.match(appels[0].messages[0].content, /doliprane prix/)
+  const notice = await redigerPropositions([{ ...action, contenu: ['Notice officielle (RCP)'] }], claude([{ id: 7, titre: 'DOLIPRANE 1000 mg : notice', description: bonne }]).client)
+  assert.equal(notice.get(7)!.titre, 'DOLIPRANE 1000 mg : notice', 'le contenu de la page vaut preuve')
   await assert.rejects(redigerPropositions([action], claude([], 'refusal').client), /refusal/)
   await assert.rejects(redigerPropositions([action], claude([]).client), /rien proposé/)
   assert.equal((await redigerPropositions([], claude([]).client)).size, 0)
