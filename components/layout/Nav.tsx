@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
 import { AvisLien } from '@/components/avis/AvisAcces'
+import { noterClic } from '@/components/verifier/suivi'
+import type { Outil } from '@/lib/outils-suivi-core'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 
 type NavLink = {
@@ -16,13 +18,15 @@ type NavLink = {
   match?: string[]
   /** Path prefixes that must NOT mark this link as active (owned by another link). */
   exclude?: string[]
+  /** outil dont on compte les clics (/admin/outils) */
+  outil?: Outil
 }
 type NavDropdown = {
   type: 'dropdown'
   id: string
   label: string
   /** liens rangés par groupe (titre affiché au-dessus de chaque groupe) */
-  groups: { title: string; links: { href: string; label: string }[] }[]
+  groups: { title: string; links: { href: string; label: string; outil?: Outil }[] }[]
 }
 type NavItem = NavLink | NavDropdown
 
@@ -55,8 +59,9 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
       },
       {
         type: 'link',
-        href: '/outils/comparateur-medicaments',
-        label: fr ? 'Comparateur' : 'المقارنة',
+        href: '/verifier-ordonnance',
+        label: fr ? 'Interactions' : 'التداخلات',
+        outil: 'interactions',
       },
       {
         type: 'link',
@@ -81,6 +86,8 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
           {
             title: fr ? 'Services' : 'الخدمات',
             links: [
+              { href: '/verifier-allergie', label: fr ? '🩺 Vérifier une allergie' : '🩺 التحقق من حساسية', outil: 'allergie' },
+              { href: '/outils/comparateur-medicaments', label: fr ? '⚖️ Comparateur de médicaments' : '⚖️ مقارنة دواءين', outil: 'comparateur' },
               { href: '/substitution', label: fr ? '♻️ Substitution générique' : '♻️ الاستبدال الجنيس' },
               { href: '/pharmacies', label: fr ? '📍 Annuaire des pharmacies' : '📍 دليل الصيدليات' },
               { href: '/outils', label: fr ? '🧰 Outils' : '🧰 الأدوات' },
@@ -115,6 +122,7 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
   }, [isAdmin, lang])
 
   const close = () => { setOpen(false); setOpenDropdown(null) }
+  const surClic = (outil?: Outil) => { if (outil) noterClic(outil, 'menu'); close() }
 
   return (
     <nav className="site-nav">
@@ -147,7 +155,7 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
                   <Link
                     href={item.href}
                     className={`site-nav-link${isActive ? ' active' : ''}`}
-                    onClick={close}
+                    onClick={() => surClic(item.outil)}
                     aria-current={isActive ? 'page' : undefined}
                   >
                     {item.label}
@@ -182,7 +190,7 @@ export function Nav({ currentVersion, isAdmin }: { currentVersion?: string | nul
                             key={l.href}
                             href={l.href}
                             className={`site-nav-dropdown-item${isActive ? ' active' : ''}`}
-                            onClick={close}
+                            onClick={() => surClic(l.outil)}
                             aria-current={isActive ? 'page' : undefined}
                           >
                             {l.label}

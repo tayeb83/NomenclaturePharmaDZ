@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { pickLang, type Lang } from '@/lib/i18n'
 import { NIVEAUX, type Niveau } from '@/lib/interactions-core'
+import { lienOutil } from '@/components/verifier/commun'
+import { LienOutil, VuOutil } from '@/components/verifier/suivi'
 import { NIVEAU } from '@/components/drug/InteractionsAnsmSection'
 
 /**
@@ -30,8 +32,10 @@ const ANCRE_PAR_PANNEAU: Record<PanneauId, string | null> = { essentiel: null, m
 const SIGNE = { exact: '', classe: ' ⊂', proche: ' ≈' } as const
 const t = (lang: Lang, fr: string, ar: string) => pickLang(lang, { fr, ar })
 
-export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, medicaments = 0, panneaux }: {
+export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, medicaments = 0, dci, panneaux }: {
   lang: Lang
+  /** substance de la fiche, reprise dans la vérification rapide */
+  dci: string
   interactions: SecuriteInteractions | null
   allergies: SecuriteAllergies | null
   /** nombre d'autres médicaments de même DCI (raccourci vers #meme-dci), 0 sans raccourci */
@@ -153,6 +157,17 @@ export function FicheSecurite({ lang, interactions, allergies, generiques, rcp, 
                 </button>
               </div>
             )}
+          </div>
+
+          <div className="vf-fiche">
+            {interactions && (
+              <VuOutil outil="interactions" de="fiche">
+                <LienOutil outil="interactions" de="fiche" prefetch={false} rel="nofollow" href={lienOutil('interactions', [dci])}>💊 {t(lang, 'Vérifier avec un autre médicament', 'تحقق مع دواء آخر')} ›</LienOutil>
+              </VuOutil>
+            )}
+            <VuOutil outil="allergie" de="fiche">
+              <LienOutil outil="allergie" de="fiche" prefetch={false} rel="nofollow" href={lienOutil('allergie', [dci])}>🩺 {t(lang, 'Patient allergique ?', 'مريض لديه حساسية؟')} ›</LienOutil>
+            </VuOutil>
           </div>
 
           {apercu === 'in' && interactions && (

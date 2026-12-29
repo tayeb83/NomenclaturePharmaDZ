@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 import { AdHorizontal } from '@/components/ads/AdBanner'
 import { SearchBox } from '@/components/search/SearchBox'
+import { AccueilVerifier } from '@/components/verifier/AccueilVerifier'
 import { AnnonceGooglePlay } from '@/components/ui/AnnonceGooglePlay'
 import { getFeaturedArticles } from '@/lib/articles'
 import { medicamentPath } from '@/lib/medicament-url'
@@ -50,7 +51,7 @@ type Ligne = {
 }
 
 /**
- * Accueil : une recherche, deux raccourcis (garde, générique), puis les chiffres de la
+ * Accueil : une recherche, deux raccourcis (garde, générique), la vérification rapide (interactions, allergie), puis les chiffres de la
  * nomenclature, des comparaisons, ce qui a changé et trois articles. Le reste du site
  * est dans le menu « Plus » et le pied de page.
  */
@@ -125,6 +126,9 @@ export function HomeClient({
 
       <div className="page-body home-simple-body">
         <div className="container">
+
+          {/* ─── Vérification rapide : interactions et allergie ─── */}
+          <AccueilVerifier />
 
           {/* ─── 2. Chiffres ─── */}
           <section className="home-block" aria-labelledby="home-chiffres">

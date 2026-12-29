@@ -137,6 +137,17 @@ précise que DwaDZ met en relation, ne vend rien et ne garantit aucun stock.
 `NEXT_PUBLIC_FACEBOOK_PAGE_URL` (bouton « Nous écrire sur Facebook » sur `/demandes`).
 Tests : `npm run test:demandes`.
 
+### ✅ Vérification rapide, sans compte (`/verifier-ordonnance`, `/verifier-allergie`)
+- **Interactions** : 2 à 6 médicaments (marque ou substance), toutes les paires selon le Thesaurus ANSM, substances en double. Le comparateur détaillé
+  (`/outils/comparateur-medicaments`) reste réservé aux comptes validés.
+- **Allergie** : allergie connue + médicaments → concerné, même classe, non évalué ou rien de signalé. « Même classe » constate une classe HDO commune
+  (amoxicilline / ampicilline) sans conclure à une allergie croisée. Une association est jugée sur le code ATC de chacune de ses substances.
+- Une donnée absente (substance hors thésaurus, code ATC manquant, erreur) ne s'affiche jamais « rien de signalé ». Règles : `lib/verifier-core.ts`.
+- Adresses préremplies : `?m=IBUPROFENE&m=RAMIPRIL`, `?a=0060520&m=AMOXICILLINE`. Accès : accueil, menu, fiches, page Outils.
+- **Usage** (`/admin/outils`) : vues, clics, préremplis, vérifications, par provenance et par jour. Compteurs anonymes, sans médicament ni allergie.
+  Mise en route : `psql "$DATABASE_URL" -f sql/54_outils_suivi.sql` (sans elle, les outils marchent mais rien n'est compté).
+- Tests : `npm run test:verifier`.
+
 ### 🧭 Recherche guidée (Lab : `/lab/guide`)
 - Parcours DCI → voie → forme → dosage → présentations. Moteur et normalisation dans `lib/guide-core.ts`
   (sans base, testable seul), index en mémoire dans `lib/guide.ts`, route `GET /api/lab/guide`.

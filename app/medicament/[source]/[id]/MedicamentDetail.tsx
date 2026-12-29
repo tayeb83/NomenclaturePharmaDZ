@@ -483,6 +483,7 @@ export async function MedicamentDetail(
 
           <FicheSecurite
             lang={lang}
+            dci={med.dci}
             interactions={securiteInteractions}
             allergies={securiteAllergies}
             generiques={autres.length}

@@ -1,4 +1,4 @@
-import { BarChart3, Cross, GraduationCap, Home, MessageSquare, Pill, Search, Settings, TrendingUp, type LucideIcon } from 'lucide-react'
+import { BarChart3, Cross, GraduationCap, Home, MessageSquare, MousePointerClick, Pill, Search, Settings, TrendingUp, type LucideIcon } from 'lucide-react'
 import type { SidebarCounts } from '@/lib/admin-dashboard'
 
 export type NavItem = { label: string; href: string; badge?: keyof SidebarCounts; adminOnly?: boolean; exact?: boolean; mots?: string }
@@ -9,6 +9,7 @@ export const DIRECTS: (NavItem & { icon: LucideIcon })[] = [
   { label: 'Tableau de bord', href: '/admin', icon: Home, exact: true, mots: 'accueil' },
   { label: 'Audience', href: '/admin/analytics', icon: BarChart3, mots: 'visites visiteurs statistiques' },
   { label: 'Recherches', href: '/admin/recherches', icon: Search, badge: 'recherches', mots: 'sans résultat synonymes' },
+  { label: 'Usage des outils', href: '/admin/outils', icon: MousePointerClick, mots: 'clics interactions allergie comparateur vérifier ordonnance' },
   { label: 'Agent SEO', href: '/admin/seo', icon: TrendingUp, mots: 'google search console référencement titres' },
 ]
 
