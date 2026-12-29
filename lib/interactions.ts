@@ -55,7 +55,8 @@ export type InteractionsFiche = {
 }
 
 let tableExists: boolean | undefined
-async function hasTables(): Promise<boolean> {
+/** Faux tant que le thésaurus n’est pas importé : rien ne peut alors être vérifié. */
+export async function hasTables(): Promise<boolean> {
   if (tableExists) return true
   const row = await queryOne<{ exists: boolean }>(
     `SELECT to_regclass('public.interactions_ansm') IS NOT NULL AND to_regclass('public.interactions_ansm_classes') IS NOT NULL AS "exists"`

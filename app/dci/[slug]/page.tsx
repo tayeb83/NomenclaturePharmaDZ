@@ -336,6 +336,7 @@ export default async function DciPage({ params }: { params: { slug: string } }) 
         <div className="container" style={{ maxWidth: 1180 }}>
           <FicheSecurite
             lang={lang}
+            dci={dciUpper}
             interactions={securiteInteractions}
             allergies={securiteAllergies}
             generiques={0}

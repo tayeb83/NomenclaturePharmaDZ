@@ -2,6 +2,8 @@
 
 import { atcLabel } from '@/lib/atc-label'
 import Link from 'next/link'
+import { AccueilVerifier } from '@/components/verifier/AccueilVerifier'
+import { LienOutil } from '@/components/verifier/suivi'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 
 type VeilleRow = { nom_marque: string; dci: string; labo: string | null; date_init: string | null }
@@ -93,6 +95,7 @@ export function OutilsClient({
 
       <div className="page-body">
         <div className="container" style={{ maxWidth: 1100 }}>
+          <AccueilVerifier de="outils" />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 16 }}>
 
             {/* ─── Comparateur marché ─────────────────────── */}
@@ -169,9 +172,9 @@ export function OutilsClient({
                   ◆ {t('Précaution d\'emploi', 'احتياطات الاستعمال')}
                 </div>
               </div>
-              <Link href="/outils/comparateur-medicaments" style={ctaStyle}>
+              <LienOutil outil="comparateur" de="outils" href="/outils/comparateur-medicaments" style={ctaStyle}>
                 {t('Ouvrir le comparateur →', 'افتح المقارنة ←')}
-              </Link>
+              </LienOutil>
             </div>
 
             {/* ─── Veille réglementaire ───────────────────── */}

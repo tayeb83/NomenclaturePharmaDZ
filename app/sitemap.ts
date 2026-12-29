@@ -310,6 +310,7 @@ export default async function sitemap({ id }: { id: number | string }): Promise<
       changeFrequency: 'monthly',
       priority: 0.7,
     },
+    ...['/verifier-ordonnance', '/verifier-allergie'].map(p => ({ url: `${APP_URL}${p}`, changeFrequency: 'monthly' as const, priority: 0.8 })),
     {
       url: `${APP_URL}/comparateur`,
       lastModified: catalogueDate,

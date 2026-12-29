@@ -1,7 +1,9 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
+import { lireProvenance, suivre } from '@/components/verifier/suivi'
+import type { Emplacement } from '@/lib/outils-suivi-core'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 import { CASBAH as C } from '@/lib/garde-ornaments'
 import { formatPpa } from '@/lib/ppa-format'
@@ -65,6 +67,8 @@ export function ComparateurMedicaments() {
   const { lang } = useLanguage()
   const t = TX[lang]
   const uid = useId()
+  const de = useRef<Emplacement>('direct')
+  useEffect(() => { const p = lireProvenance(); if (p !== 'direct') de.current = p }, [])
   const [a, setA] = useState<Selection | null>(null)
   const [b, setB] = useState<Selection | null>(null)
   const [occupe, setOccupe] = useState(false)
@@ -84,6 +88,7 @@ export function ComparateurMedicaments() {
       const r = await fetch(`/api/outils/comparateur-medicaments?${new URLSearchParams({ a: refDe(a), b: refDe(b), lang })}`)
       if (!r.ok) { setErreur(t.erreurs[r.status] ?? t.erreurs.autre); return }
       setRes(await r.json())
+      suivre('comparateur', 'verif', de.current)
     } catch {
       setErreur(t.erreurs.autre)
     } finally {

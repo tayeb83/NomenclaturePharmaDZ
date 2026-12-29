@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
+import { LienOutil } from '@/components/verifier/suivi'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
 import { CASBAH as C } from '@/lib/garde-ornaments'
 import { ROLES, type TrainingRole } from '@/lib/training/validation.ts'
@@ -16,6 +17,8 @@ const TEXTES = {
     titre: 'Comparateur de deux médicaments',
     chapeau: 'Mettez deux médicaments côte à côte : substance, forme, dosage, laboratoire, prix, et interactions entre les deux selon le Thesaurus ANSM.',
     limite: 'Outil à accès limité : l\'équipe valide chaque demande, puis un lien de connexion vous est envoyé par e-mail. Pas de mot de passe. Le même compte donne accès à Dzair-Pharma Training.',
+    sansCompte: 'Juste besoin des interactions ? La vérification rapide est ouverte à tous, sans compte.',
+    verifier: 'Vérifier une ordonnance',
     demander: 'Demander l\'accès',
     envoyee: 'Demande envoyée. Dès qu\'elle est validée, un lien de connexion arrive par e-mail.',
     dejaTitre: 'Vous avez déjà un accès ?',
@@ -28,6 +31,8 @@ const TEXTES = {
     titre: 'مقارنة بين دواءين',
     chapeau: 'ضع دواءين جنبًا إلى جنب: المادة الفعالة والشكل والجرعة والمخبر والثمن، والتداخلات بينهما حسب دليل ANSM.',
     limite: 'أداة بولوج محدود: يراجع الفريق كل طلب ثم يصلك رابط دخول عبر البريد الإلكتروني، دون كلمة مرور. الحساب نفسه يفتح الولوج إلى Dzair-Pharma Training.',
+    sansCompte: 'تحتاج إلى التداخلات فقط؟ التحقق السريع متاح للجميع دون حساب.',
+    verifier: 'تحقق من وصفة',
     demander: 'اطلب الولوج',
     envoyee: 'تم إرسال الطلب. بمجرد قبوله يصلك رابط الدخول عبر البريد الإلكتروني.',
     dejaTitre: 'لديك ولوج بالفعل؟',
@@ -107,6 +112,10 @@ export function AccesComparateur() {
       <div style={{ background: C.navyDeep, color: 'white', borderRadius: 14, padding: '18px 22px', border: `2px solid ${C.brass}` }}>
         <h2 style={{ margin: 0, fontFamily: DISPLAY, fontSize: 28, color: C.brassLight }}>{t.titre}</h2>
         <p style={{ margin: '6px 0 0', fontSize: 15, color: 'rgba(255,255,255,.9)', lineHeight: 1.7 }}>{t.chapeau}</p>
+      </div>
+      <div style={carte}>
+        <b style={{ color: C.navy, fontSize: 16.5 }}>{t.sansCompte}</b>
+        <LienOutil outil="interactions" de="verifier" href="/verifier-ordonnance" className="vf-btn">{t.verifier}</LienOutil>
       </div>
       <p style={{ margin: 0, fontSize: 14.5, color: C.muted, lineHeight: 1.7 }}>{t.limite}</p>
 
