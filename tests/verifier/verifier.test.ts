@@ -84,6 +84,15 @@ test('raccourcis : codes d’allergie valides, exemples connus du thésaurus', (
   }
 })
 
+test('thésaurus : une classe dont la liste suit un commentaire garde ses membres (AVK, torsades de pointes…)', () => {
+  const { substances } = JSON.parse(readFileSync(new URL('../../data/ansm/interactions_fr.json', import.meta.url), 'utf8'))
+  const membres = (nom: string): string[] => substances.find((s: any) => s.nom === nom)?.membres ?? []
+  assert.deepEqual(membres('ANTIVITAMINES K'), ['acenocoumarol', 'fluindione', 'warfarine'])
+  assert.ok(membres('SUBSTANCES SUSCEPTIBLES DE DONNER DES TORSADES DE POINTES').includes('sotalol'))
+  // aucune énumération finale ne doit rester dans un commentaire
+  for (const s of substances) assert.ok(!/\([^()]*,[^()]*,[^()]*\)$/.test(s.precision ?? ''), s.nom)
+})
+
 test('suivi : vocabulaire fermé, totaux et taux', () => {
   assert.deepEqual(lireEvenement({ outil: 'allergie', action: 'clic', emplacement: 'fiche', dci: 'X' }), { outil: 'allergie', action: 'clic', emplacement: 'fiche' })
   assert.equal(lireEvenement({ outil: 'allergie', action: 'clic', emplacement: 'x' }), null)
