@@ -21,13 +21,15 @@ export function noterClic(outil: Outil, de: Emplacement) {
   try { sessionStorage.setItem(CLE, de) } catch { /* navigation privée */ }
 }
 
-/** Provenance laissée par le dernier clic, lue une seule fois. */
+/** Provenance laissée par le dernier clic, lue une seule fois ; à défaut, celle d'un lien publié sur Facebook. */
 export function lireProvenance(): Emplacement {
   try {
     const de = sessionStorage.getItem(CLE)
     sessionStorage.removeItem(CLE)
-    return estEmplacement(de) ? de : 'direct'
-  } catch { return 'direct' }
+    if (estEmplacement(de)) return de
+  } catch { /* navigation privée */ }
+  // lien publié par la Page (lib/social-core.ts, lienTrace)
+  return new URLSearchParams(location.search).get('utm_source') === 'facebook' ? 'facebook' : 'direct'
 }
 
 /** Lien vers un outil, dont on compte les clics. */

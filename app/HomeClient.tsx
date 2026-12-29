@@ -6,7 +6,7 @@ import { useLanguage } from '@/components/i18n/LanguageProvider'
 import { AdHorizontal } from '@/components/ads/AdBanner'
 import { SearchBox } from '@/components/search/SearchBox'
 import { AccueilVerifier } from '@/components/verifier/AccueilVerifier'
-import { AnnonceGooglePlay } from '@/components/ui/AnnonceGooglePlay'
+import { AnnonceVerifier } from '@/components/ui/AnnonceVerifier'
 import { getFeaturedArticles } from '@/lib/articles'
 import { medicamentPath } from '@/lib/medicament-url'
 import type { HomeChiffres } from '@/lib/home-chiffres'
@@ -94,7 +94,7 @@ export function HomeClient({
       {/* ─── 1. Recherche ─── */}
       <section className="hero home-hero home-simple">
         <div className="container">
-          <AnnonceGooglePlay lang={lang} />
+          <AnnonceVerifier lang={lang} />
           <span className="hero-eyebrow">
             {formattedDate
               ? t(`Nomenclature officielle · mise à jour du ${formattedDate}`, `التسمية الرسمية · آخر تحديث ${formattedDate}`)

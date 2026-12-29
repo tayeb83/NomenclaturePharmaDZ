@@ -5,7 +5,7 @@ import { EMPLACEMENTS, OUTILS, cumuler, taux, type Compteurs, type Emplacement, 
 
 const NOMS: Record<Outil, string> = { interactions: 'Vérifier une ordonnance', allergie: 'Vérifier une allergie', comparateur: 'Comparateur détaillé (avec compte)' }
 const LIEUX: Record<Emplacement, string> = {
-  accueil: 'Accueil', menu: 'Menu', fiche: 'Fiches médicament et substance', outils: 'Page Outils', verifier: 'D’un outil à l’autre', direct: 'Direct (Google, partage, favori)',
+  accueil: 'Accueil (cartes)', annonce: 'Accueil (annonce)', facebook: 'Publications Facebook', menu: 'Menu', fiche: 'Fiches médicament et substance', outils: 'Page Outils', verifier: 'D’un outil à l’autre', direct: 'Direct (Google, partage, favori)',
 }
 const nf = new Intl.NumberFormat('fr-FR')
 const pct = (n: number, sur: number) => { const v = taux(n, sur); return v === null ? '—' : `${nf.format(v)} %` }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { checkAdminAuth } from '@/lib/admin-auth'
+import { PROMO_OUTILS, datesPromo } from '@/lib/social-promo-outils'
 import { redactionDisponible } from '@/lib/social-redaction'
 import {
   listPosts,
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST — génère un ou plusieurs brouillons.
- *   body: { count?: number, rubrique?: Rubrique }
+ *   body: { count?: number, rubrique?: Rubrique } ou { promo: 'outils' }
  * Les dates de publication sont échelonnées à partir de la dernière déjà
  * planifiée (ou d'aujourd'hui), espacées de SOCIAL_POST_INTERVAL_DAYS jours.
  */
@@ -47,6 +48,18 @@ export async function POST(request: NextRequest) {
   }
   try {
     const body = await request.json().catch(() => ({}))
+
+    // Campagne des outils de vérification : ses propres textes et dates, une seule fois (dedup_key).
+    if (body.promo === 'outils') {
+      const dates = datesPromo(PROMO_OUTILS.length)
+      const crees = []
+      for (const [i, c] of PROMO_OUTILS.entries()) {
+        const post = await enqueueCandidate(c, dates[i])
+        if (post) crees.push(post)
+      }
+      return NextResponse.json({ created: crees, count: crees.length })
+    }
+
     const count = Math.min(Math.max(Number(body.count) || 1, 1), 10)
     const forcedRubrique: Rubrique | undefined = RUBRIQUE_ROTATION.includes(body.rubrique)
       ? body.rubrique

@@ -6,9 +6,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  accrocheDe, apercuFacebook, composeMessageAvecLien, controlerVariante, engagement,
+  accrocheDe, apercuFacebook, contientLien, composeMessageAvecLien, controlerVariante, engagement,
   hashtagTheme, hashtagsPour, lienTrace, nombresDe, nombresNonSources, normalizeLien,
 } from '../../lib/social-core.ts'
+import { PROMO_OUTILS, datesPromo } from '../../lib/social-promo-outils.ts'
 
 const BASE = 'https://www.dzair-pharma.net'
 
@@ -76,4 +77,20 @@ test('garde-fou : chiffres inventés, lien en dur, accroche longue', () => {
 test('engagement : commentaires et partages pèsent plus', () => {
   assert.equal(engagement({ reactions: 10, commentaires: 2, partages: 1 }), 17)
   assert.equal(engagement(null), 0)
+})
+
+test('campagne des outils : accroche lisible sur mobile, sans lien en dur, sujets distincts, lien tracé', () => {
+  assert.equal(new Set(PROMO_OUTILS.map(p => p.dedupKey)).size, PROMO_OUTILS.length)
+  for (const p of PROMO_OUTILS) {
+    assert.ok(accrocheDe(p.corps).length <= 125, p.titre)
+    assert.equal(contientLien(p.corps), false, p.titre)
+    assert.match(composeMessageAvecLien(p.corps, 'LIEN'), /LIEN\n\n#/, p.titre)
+  }
+  const quiz = new URL(lienTrace(PROMO_OUTILS[1].lien, { rubrique: 'nouveaute', postId: 3 }, BASE)!)
+  assert.deepEqual(quiz.searchParams.getAll('m'), ['CLARITHROMYCINE', 'SIMVASTATINE'])
+  assert.equal(quiz.searchParams.get('utm_source'), 'facebook')
+})
+
+test('campagne des outils : un post tous les deux jours dès demain, avant le cron de 8 h UTC', () => {
+  assert.deepEqual(datesPromo(2, new Date('2026-12-30T22:00:00Z')).map(d => d.toISOString()), ['2026-12-31T07:00:00.000Z', '2027-01-02T07:00:00.000Z'])
 })

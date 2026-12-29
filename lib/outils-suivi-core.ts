@@ -1,8 +1,8 @@
 /** DwaDZ — suivi des outils : vocabulaire et calculs (sql/54_outils_suivi.sql). Sans dépendance serveur. */
 export const OUTILS = ['interactions', 'allergie', 'comparateur'] as const
 export const ACTIONS = ['vu', 'clic', 'exemple', 'verif'] as const
-/** D'où vient le visiteur. « direct » : adresse saisie, Google, réseau social, nouvel onglet. */
-export const EMPLACEMENTS = ['accueil', 'menu', 'fiche', 'outils', 'verifier', 'direct'] as const
+/** D'où vient le visiteur. « direct » : adresse saisie, Google, autre réseau, nouvel onglet. */
+export const EMPLACEMENTS = ['accueil', 'annonce', 'facebook', 'menu', 'fiche', 'outils', 'verifier', 'direct'] as const
 export type Outil = (typeof OUTILS)[number]
 export type Action = (typeof ACTIONS)[number]
 export type Emplacement = (typeof EMPLACEMENTS)[number]
