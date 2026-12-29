@@ -141,6 +141,21 @@ def split_membres(text: str) -> list[str]:
     return [m for m in out if m]
 
 
+def separer_membres(texte: str) -> tuple[str, list[str]]:
+    """« Texte libre. (a, b (c), d) » → (« Texte libre. », [a, « b (c) », d]). La liste des membres clôt toujours le bloc ;
+    un commentaire peut la précéder (antivitamines K, torsades de pointes…). Sans liste finale fermée : aucun membre."""
+    if not texte.endswith(")"):
+        return texte, []
+    depth = 0
+    for i in range(len(texte) - 1, -1, -1):
+        depth += (texte[i] == ")") - (texte[i] == "(")
+        if depth == 0:
+            avant, liste = texte[:i].strip(), split_membres(texte[i + 1:-1])
+            # après un commentaire, une parenthèse d'un seul terme est une incise, pas une liste
+            return (avant, liste) if not avant or len(liste) > 1 else (texte, [])
+    return texte, []
+
+
 def extract(pdf: Path) -> dict:
     substances: list[dict] = []
     interactions: list[dict] = []
@@ -229,10 +244,10 @@ def extract(pdf: Path) -> dict:
     for s in substances:
         s["voir_aussi"] = split_voir_aussi(s.pop("voir_aussi_brut", "")) if "voir_aussi_brut" in s else []
         texte = clean(" ".join(s.pop("precisions", [])))
-        m = re.match(r"^\((.*)\)$", texte)
-        if m:
-            s["membres"] = split_membres(m.group(1))
-        elif texte and not texte.startswith("("):
+        texte, membres = separer_membres(texte)
+        if membres:
+            s["membres"] = membres
+        if texte and not texte.startswith("("):
             s["precision"] = texte  # une liste « (… » non fermée est tronquée dans le PDF source : on l'écarte
 
     return {"substances": substances, "interactions": interactions, "warnings": warnings}
