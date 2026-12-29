@@ -130,17 +130,17 @@ export function SocialClient() {
 
   useEffect(() => { load() }, [load])
 
-  async function generate(count: number) {
+  async function generate(count: number, promo?: 'outils') {
     setBusy('gen'); setMsg(null)
     try {
       const res = await fetch('/api/admin/social', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ count, rubrique: rubriqueGen || undefined }),
+        body: JSON.stringify(promo ? { promo } : { count, rubrique: rubriqueGen || undefined }),
       })
       const data = await res.json()
       if (res.ok) {
-        info(data.count > 0 ? `${data.count} brouillon(s) généré(s).` : 'Aucun nouveau sujet à proposer pour le moment.')
+        info(data.count > 0 ? `${data.count} brouillon(s) généré(s).` : promo ? 'Ces brouillons ont déjà été créés.' : 'Aucun nouveau sujet à proposer pour le moment.')
         await load()
       } else fail(data.error || 'Erreur de génération')
     } catch {
@@ -264,6 +264,7 @@ export function SocialClient() {
             {busy === 'gen' ? '…' : '＋ Générer 1 brouillon'}
           </button>
           <button onClick={() => generate(5)} disabled={busy === 'gen'} style={btnSecondary}>Générer 5</button>
+          <button onClick={() => generate(0, 'outils')} disabled={busy === 'gen'} style={btnSecondary} title="4 brouillons sur les outils interactions et allergie, un tous les deux jours">📣 Promouvoir les outils</button>
           <button onClick={load} disabled={loading} style={btnSecondary}>↻ Rafraîchir</button>
           <button onClick={refreshStats} disabled={busy === 'stats'} style={btnSecondary}>
             {busy === 'stats' ? 'Relevé…' : '📊 Relever les statistiques'}
