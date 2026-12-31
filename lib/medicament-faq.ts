@@ -44,6 +44,22 @@ const TYPE_LABEL: Record<string, { fr: string; ar: string }> = {
   I: { fr: 'un médicament innovateur', ar: 'دواء مبتكر' },
 }
 
+/**
+ * La nomenclature dit qu'un médicament est autorisé, jamais qu'il est en stock.
+ * Affiché sur chaque fiche enregistrée et repris dans la FAQ (donc le JSON-LD),
+ * pour que la fiche ne soit pas citée comme preuve de disponibilité.
+ */
+export const MENTION_DISPONIBILITE: Record<Lang, { titre: string; texte: string }> = {
+  fr: {
+    titre: 'Enregistré ne veut pas dire disponible.',
+    texte: 'DwaDZ ne suit pas les stocks et cette fiche ne constitue pas une preuve de disponibilité en Algérie.',
+  },
+  ar: {
+    titre: 'التسجيل لا يعني التوفر.',
+    texte: 'لا يتابع DwaDZ المخزون، ولا تُعدّ هذه البطاقة دليلا على توفر الدواء في الجزائر.',
+  },
+}
+
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim()
 
 export function buildMedicamentFaq(med: FaqMed, equivalents: Equivalent[], lang: Lang): FaqItem[] {
@@ -77,9 +93,10 @@ export function buildMedicamentFaq(med: FaqMed, equivalents: Equivalent[], lang:
       ? { question: `هل ${nom} ما زال مسجلا في الجزائر؟`, answer: `لا، لم يتم تجديد رخصة التسويق (AMM) الخاصة بـ ${nom}، فهو لم يعد مسجلا في التسمية الجارية.` }
       : { question: `${nom} est-il encore enregistré en Algérie ?`, answer: `Non, l'autorisation de mise sur le marché (AMM) de ${nom} n'a pas été renouvelée : il ne figure plus dans la nomenclature en vigueur.` })
   } else {
+    const mention = `${MENTION_DISPONIBILITE[lang].titre} ${MENTION_DISPONIBILITE[lang].texte}`
     items.push(ar
-      ? { question: `هل ${nom} مسجل في الجزائر؟`, answer: `نعم، ${nom} مسجل في التسمية الوطنية للمنتجات الصيدلانية${dates.length ? ` (${dates.join('، ')})` : ''}.` }
-      : { question: `${nom} est-il enregistré en Algérie ?`, answer: `Oui, ${nom} figure dans la nomenclature nationale des produits pharmaceutiques${dates.length ? ` (${dates.join(', ')})` : ''}.` })
+      ? { question: `هل ${nom} مسجل في الجزائر؟`, answer: `نعم، ${nom} مسجل في التسمية الوطنية للمنتجات الصيدلانية${dates.length ? ` (${dates.join('، ')})` : ''}. ${mention}` }
+      : { question: `${nom} est-il enregistré en Algérie ?`, answer: `Oui, ${nom} figure dans la nomenclature nationale des produits pharmaceutiques${dates.length ? ` (${dates.join(', ')})` : ''}. ${mention}` })
   }
 
   const type = med.type_prod ? TYPE_LABEL[med.type_prod] : undefined

@@ -26,7 +26,7 @@ import { slugAout2026 } from '@/lib/slugs-aout-2026'
 import { lettreForNom, lettreLabel, lettrePath } from '@/lib/repertoire'
 import { medicalPageJsonLd, breadcrumbJsonLd, faqJsonLd } from '@/lib/schema'
 import { marqueSlug, MIN_FAMILY_SIZE } from '@/lib/marque'
-import { buildMedicamentFaq } from '@/lib/medicament-faq'
+import { buildMedicamentFaq, MENTION_DISPONIBILITE } from '@/lib/medicament-faq'
 import { buildMedicamentTitle, buildMedicamentDescription, medicamentDesignation, pickClasseAtc, type SeoExtras } from '@/lib/medicament-seo'
 import { avecTexteSeo } from '@/lib/seo-textes'
 import { PrintButton } from '@/components/ui/PrintButton'
@@ -458,6 +458,12 @@ export async function MedicamentDetail(
       {/* ─── Body ───────────────────────────────────────────── */}
       <div className="page-body">
         <div className="container" style={{ maxWidth: 960 }}>
+          {/* Enregistré ≠ disponible : hors des onglets, visible sans clic */}
+          {med.source === 'enregistrement' && (
+            <p role="note" style={{ margin: '0 0 20px', padding: '10px 14px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fcd34d', color: '#78350f', fontSize: 13.5, lineHeight: 1.5 }}>
+              <strong>{MENTION_DISPONIBILITE[lang].titre}</strong> {MENTION_DISPONIBILITE[lang].texte}
+            </p>
+          )}
           {/* Alerte retrait */}
           {isRetrait && med.motif_retrait && (
             <div className="alert-banner error" style={{ borderColor: motifColor(med.motif_retrait), color: motifColor(med.motif_retrait), background: '#fef2f2', marginBottom: 24 }}>
