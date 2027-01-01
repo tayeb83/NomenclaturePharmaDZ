@@ -62,6 +62,8 @@ function memeDosage(l: LigneRecherche, demande: string): boolean {
   const cherche = normaliserDosage(demande)
   // nombre sans unité : comparé tel quel aux nombres du dosage
   if (!/\p{L}|%/u.test(demande) || !cherche.reconnu) {
+    // « clovirax 5 » : la crème à 5 % est écrite « 0,05 » (pourcentage changé en fraction par l'export Excel)
+    if (/^[\d.,]+$/.test(demande) && /^0?[.,]\d+$/.test((l.dosage ?? '').trim()) && memeDosage(l, `${demande} %`)) return true
     const n = nombres(l.dosage ?? '')
     // … ou lu en mg : « doliprane 1000 » pour « 1G »
     return nombres(demande).every(x => n.includes(x)) || (/^[\d.,]+$/.test(demande) && memeDosage(l, `${demande} mg`))
@@ -85,10 +87,13 @@ function motsForme(raw: string | null | undefined): string[] {
   return mots
 }
 
+/** Abréviations d'une saisie que normaliserForme ne lit pas quand elles sont seules (« metronidazole inj »). */
+const ABREGES: Record<string, string> = { inj: 'injectable', perf: 'perfusion', efferv: 'effervescent', orodisp: 'orodispersible' }
+
 /** « comprimé » accepte « comprimé pelliculé » ; « comprimé pelliculé » n'accepte pas « comprimé ». */
 function memeForme(l: LigneRecherche, demande: string): boolean {
   const ligne = motsForme(l.forme)
-  return motsForme(demande).every(m => ligne.includes(m))
+  return motsForme(demande.split(' ').map(m => ABREGES[plier(m)] ?? m).join(' ')).every(m => ligne.includes(m))
 }
 
 /** Précise la liste par le dosage puis par la forme ; un critère que rien ne respecte est ignoré, et `exact` est faux. */

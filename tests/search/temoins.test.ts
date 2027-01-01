@@ -96,6 +96,31 @@ test('recherches réelles des visiteurs (décembre 2026) : clavier inversé, nom
   n += 1
 })
 
+test('une substance réelle absente de la nomenclature n\'est pas une faute de frappe', () => {
+  const avec = construireIndexRecherche(NOMENCLATURE_TEMOIN, SYNONYMES_TEMOINS, ['rabéprazole', 'lévofloxacine', 'oméprasol', 'dexaméthazole', 'piracétam', 'acide fusidique'])
+  const lus = (q: string) => { const r = rechercher(avec, q); return [r.lignes.length, r.introuvable] }
+  assert.ok(cherche('dexamethazole').lignes.length, 'sans la liste ATC, le mot est rapproché de la dexaméthasone')
+  assert.deepEqual(lus('dexamethazole'), [0, ['dexamethazole']])
+  assert.deepEqual(lus('dexamethazol 4 mg'), [0, ['dexamethazol']], 'même écrite à l\'oreille')
+  assert.deepEqual(lus('euphon'), [0, ['euphon']])
+  assert.ok(rechercher(avec, 'amoxiciline').lignes.length, 'une vraie faute reste corrigée')
+  assert.ok(rechercher(avec, 'omeprazole').exact)
+  n += 6
+})
+
+test('dosage en fraction Excel, abréviation « inj », mention « gé »', () => {
+  const ligne = (id: number, nom_marque: string, dci: string, forme: string, dosage: string) => ({ source: 'enregistrement' as const, id, n_enreg: null, dci, nom_marque, forme, dosage, labo: null })
+  const petit = construireIndexRecherche([
+    ligne(1, 'CLOVIRAX', 'ACICLOVIR', 'CREME DERMIQUE', '0,05'), ligne(2, 'CLOVIRAX', 'ACICLOVIR', 'COMPRIME', '200MG'),
+    ligne(3, 'BIODAZOLE', 'METRONIDAZOLE', 'SOLUTION INJECTABLE', '5MG/ML'), ligne(4, 'FLAGYL', 'METRONIDAZOLE', 'COMPRIME', '250MG'),
+  ])
+  for (const [q, id] of [['clovirax 5', 1], ['clovirax 5%', 1], ['clovirax 200', 2], ['metronidazole inj', 3], ['flagyl gé 250 mg', 4]] as const) {
+    const r = rechercher(petit, q)
+    assert.deepEqual([r.lignes.map(l => l.id), r.exact], [[id], true], q)
+    n++
+  }
+})
+
 test('virgule entre deux noms : pas une touche M', () => {
   assert.deepEqual(marques('paracetamol,codeine'), ['CODOLIPRANE'])
   n++
