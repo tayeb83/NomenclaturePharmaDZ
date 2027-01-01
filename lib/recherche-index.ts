@@ -24,11 +24,12 @@ const LISTES = [
 
 async function charger(): Promise<Index> {
   // Tables ajoutées par des migrations facultatives : sans elles, la recherche marche sans ATC, criticité ou synonymes.
-  const [t] = await query<{ atc: boolean; crit: boolean; syn: boolean }>(`
+  const [t] = await query<{ atc: boolean; crit: boolean; syn: boolean; codes: boolean }>(`
     SELECT to_regclass('public.dci_atc_mapping') IS NOT NULL AS atc,
            to_regclass('public.critical_mapping') IS NOT NULL AS crit,
-           to_regclass('public.search_synonyms') IS NOT NULL AS syn`)
-  const [lignes, synonymes] = await Promise.all([
+           to_regclass('public.search_synonyms') IS NOT NULL AS syn,
+           to_regclass('public.atc_codes') IS NOT NULL AS codes`)
+  const [lignes, synonymes, substances] = await Promise.all([
     query<SearchResult>(`
       ${t.crit ? `WITH crit AS (
         SELECT DISTINCT ON (source_base, n_enregistrement) source_base, n_enregistrement, classe_therapeutique
@@ -45,8 +46,9 @@ async function charger(): Promise<Index> {
         ${t.atc ? 'LEFT JOIN dci_atc_mapping a ON a.dci = UPPER(TRIM(t.dci))' : ''}
         ${t.crit ? `LEFT JOIN crit c ON c.source_base = '${base}' AND c.n_enregistrement = t.n_enreg` : ''}`).join(' UNION ALL ')}`),
     t.syn ? query<Synonyme>('SELECT term, target FROM search_synonyms ORDER BY id DESC') : [],
+    t.codes ? query<{ nom: string }>('SELECT DISTINCT label_fr AS nom FROM atc_codes WHERE niveau = 5 AND label_fr IS NOT NULL') : [],
   ])
-  return construireIndexRecherche(lignes, synonymes)
+  return construireIndexRecherche(lignes, synonymes, substances.map(s => s.nom))
 }
 
 async function getIndex(): Promise<Index> {

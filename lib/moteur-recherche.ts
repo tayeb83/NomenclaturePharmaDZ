@@ -45,6 +45,8 @@ export type IndexRecherche<T extends LigneIndex = LigneIndex> = {
   entiers: Set<string>
   synonymes: Map<string, Synonyme>
   arabe: Map<string, string>
+  /** clés phonétiques de noms réels absents de la nomenclature : jamais « corrigés » vers un autre médicament */
+  connus: Set<string>
 }
 
 export type Correction = { de: string; vers: string[]; par: 'synonyme' | 'orthographe' | 'arabe' }
@@ -70,7 +72,10 @@ const VIDES_DCI = new Set('de du des la le les et en ou sous forme exprime expri
 /** Mots de conversation : ils comptent s'ils figurent dans une fiche, sinon ils sont ignorés. */
 const FACULTATIFS = new Set(('medicament medicaments medoc prix ppa cout tarif acheter achat pharmacie boite boites generique generiques notice posologie dose dosage '
   + 'rcp traitement contre avec chez enfant enfants adulte adultes bebe nourrisson nourrissons homme femme algerie algerien disponible disponibilite equivalent equivalents marque labo laboratoire '
-  + 'mg ml g ui comment quel quelle est ce que un une').split(' '))
+  + 'ge mg ml g ui comment quel quelle est ce que un une').split(' '))
+
+/** Marques réelles, absentes de la nomenclature, qu'une faute de frappe rapprocherait d'un tout autre médicament. */
+const MARQUES_ABSENTES = ['heptamyl', 'euphon', 'histoacryl']
 
 // ─── Arabe ───────────────────────────────────────────────────
 
@@ -93,7 +98,8 @@ const parNom = (a: LigneIndex, b: LigneIndex) => RANG_SOURCE[a.source] - RANG_SO
 
 // ─── Index ───────────────────────────────────────────────────
 
-export function construireIndexRecherche<T extends LigneIndex>(lignes: T[], synonymes: Synonyme[] = []): IndexRecherche<T> {
+/** `substances` : DCI de la classification ATC, présentes ou non dans la nomenclature. */
+export function construireIndexRecherche<T extends LigneIndex>(lignes: T[], synonymes: Synonyme[] = [], substances: string[] = []): IndexRecherche<T> {
   const vocab = new Map<string, Champs>()
   const vu = new Set<string>()
   const entiers = new Set<string>()
@@ -128,7 +134,8 @@ export function construireIndexRecherche<T extends LigneIndex>(lignes: T[], syno
   for (const [ar, latin] of Object.entries(TERMES_ARABES)) arabe.set(plierArabe(ar), latin)
   const syn = new Map<string, Synonyme>()
   for (const s of synonymes) syn.set(hasArabic(s.term) ? plierArabe(s.term) : compact(s.term), s)
-  return { docs, vocab, phon, noms, entiers, synonymes: syn, arabe }
+  const connus = new Set([...substances, ...MARQUES_ABSENTES].map(s => motsDe(s)).filter(m => m.length === 1 && m[0].length >= 4).map(m => foldPhonetic(m[0])))
+  return { docs, vocab, phon, noms, entiers, synonymes: syn, arabe, connus }
 }
 
 // ─── Mots proches ────────────────────────────────────────────
@@ -163,6 +170,8 @@ const autreClavier = (mot: string) => mot.replace(/[aqzw]/g, c => CLAVIER[c])
 function corriger(idx: IndexRecherche, mot: string): string[] {
   const p = foldPhonetic(mot)
   if (mot.length >= 4 && idx.phon.has(p)) return idx.phon.get(p)!
+  // « valaciclovir » n'est pas un « valganciclovir » mal écrit. Seule une variante d'écriture de la même DCI passe (« chlorthalidone »).
+  if (idx.connus.has(p)) return aUneFautePres(idx, mot, p, 1).filter(m => idx.vocab.get(m)!.dci && !idx.connus.has(foldPhonetic(m)))
   const autre = autreClavier(mot)
   if (mot.length >= 5 && autre !== mot) { const x = idx.phon.get(foldPhonetic(autre)); if (x) return x }
   // début d'un nom écrit à l'oreille (« dexaametha ») : plus sûr qu'un autre nom à deux fautes près
@@ -172,8 +181,8 @@ function corriger(idx: IndexRecherche, mot: string): string[] {
 }
 
 /** Mots de la nomenclature à une faute près (deux pour un nom long). */
-function aUneFautePres(idx: IndexRecherche, mot: string, p: string): string[] {
-  const max = tolerance(mot.length)
+function aUneFautePres(idx: IndexRecherche, mot: string, p: string, plafond = 2): string[] {
+  const max = Math.min(tolerance(mot.length), plafond)
   if (!max) return []
   let mieux = max + 1
   let out: string[] = []
@@ -335,7 +344,7 @@ export function rechercher<T extends LigneIndex>(idx: IndexRecherche<T>, requete
     const vers = corriger(idx, m)
     if (vers.length) { corrections.push({ de: m, vers, par: 'orthographe' }); return { brut: m, formes: vers, groupe: null, sur: false, facultatif } }
     // faute dans un nom connu des seuls synonymes
-    const max = tolerance(m.length)
+    const max = idx.connus.has(foldPhonetic(m)) ? 0 : tolerance(m.length)
     if (max) for (const [k, s] of idx.synonymes) if (!hasArabic(k) && ecart(m, k, max) <= max) return { ...parSynonyme(s, m), sur: false }
     return null
   }

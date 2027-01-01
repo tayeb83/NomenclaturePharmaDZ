@@ -266,6 +266,7 @@ Tests : `npm run test:demandes`.
 ### 🔎 Recherche libre et suivi (`sql/52_recherches_suivi.sql`)
 
 - Moteur : `lib/moteur-recherche.ts`, nomenclature gardée en mémoire (`lib/recherche-index.ts`). Une recherche décevante s'ajoute à `tests/search/temoins.test.ts`.
+- Une DCI de la classification ATC (`atc_codes`) absente de la nomenclature n'est jamais « corrigée » vers une autre substance (`valaciclovir` ≠ `valganciclovir`) ; les marques dans ce cas s'ajoutent à `MARQUES_ABSENTES`. Synonymes de décembre 2026 : `sql/55_synonymes_recherches_decembre.sql`.
 - `/admin/recherches` : termes sans résultat, fautes corrigées, dosages ou formes absents ; ajout de synonymes (`search_synonyms`). Site seulement, aucun identifiant de visiteur, purge à 12 mois (30 jours pour un terme saisi une fois).
 - Mise en route : `psql "$DATABASE_URL" -f sql/52_recherches_suivi.sql`. Tests : `npm run test:search` (partie base : `TEST_DATABASE_URL`).
 
